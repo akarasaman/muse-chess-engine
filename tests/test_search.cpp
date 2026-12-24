@@ -75,7 +75,9 @@ int main() {
 
     // Alpha-Beta must preserve the unpruned full-window root score and stable first-best move.
     muse::MaterialEvaluator material;
-    muse::Position comparison_position;\n    check(muse::parse_fen("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1", comparison_position),\n          "material-tactic comparison FEN parses");
+    muse::Position comparison_position;
+    check(muse::parse_fen("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1", comparison_position),
+          "material-tactic comparison FEN parses");
     const auto comparison_moves = muse::generate_legal_moves(comparison_position);
     muse::Score reference_best = -muse::search_infinity;
     std::optional<muse::Move> reference_move;
