@@ -1,9 +1,8 @@
 #include "muse/search.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
-#include <limits>
-#include <vector>
 
 namespace muse {
 namespace {
@@ -144,7 +143,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     result.nodes = context.nodes;
     result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - context.started);
-    if (!(position == original)) position = original;
+    assert(position == original);
     return result;
 }
 
