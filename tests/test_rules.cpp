@@ -2,12 +2,14 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <algorithm>
 void check(bool v,const char* s){if(!v){std::cerr<<"FAIL: "<<s<<'\n';std::exit(1);}}
 int main(){
     auto p=muse::starting_position();
     check(muse::perft(p,1)==20,"initial perft 1");
     check(muse::perft(p,2)==400,"initial perft 2");
     check(muse::perft(p,3)==8902,"initial perft 3");
+    check(muse::perft(p,4)==197281,"initial perft 4");
     auto original=p;
     auto moves=muse::generate_legal_moves(p);
     check(moves.size()==20,"initial legal move count");
@@ -15,5 +17,26 @@ int main(){
     muse::unmake_move(p,u); check(p==original,"make/unmake restores full state");
     check(muse::to_fen(p)=="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","starting FEN serialization");
     muse::Position parsed; check(muse::parse_fen(muse::to_fen(p),parsed),"FEN parse"); check(parsed==p,"FEN round trip");
-    std::cout<<"Rules smoke tests passed\n";
+
+    muse::Position kiwi;
+    check(muse::parse_fen("r3k2r/p1ppqpb1/bn2pnp1/2pP4/1p2P3/2N2N2/PPQBBPPP/R3K2R w KQkq - 0 1",kiwi),"Kiwipete FEN parse");
+    check(muse::perft(kiwi,1)==48,"Kiwipete perft 1");
+    check(muse::perft(kiwi,2)==2039,"Kiwipete perft 2");
+    check(muse::perft(kiwi,3)==97862,"Kiwipete perft 3");
+
+    muse::Position promotion;
+    check(muse::parse_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1",promotion),"promotion FEN");
+    auto pm=muse::generate_legal_moves(promotion);
+    check(std::count_if(pm.begin(),pm.end(),[](const muse::Move& m){return m.is_promotion;})==4,"all four promotions generated");
+
+    muse::Position ep;
+    check(muse::parse_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",ep),"en-passant FEN");
+    auto em=muse::generate_legal_moves(ep);
+    check(std::any_of(em.begin(),em.end(),[](const muse::Move& m){return m.is_en_passant;}),"en-passant move generated");
+
+    muse::Position castle;
+    check(muse::parse_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",castle),"castling FEN");
+    auto cm=muse::generate_legal_moves(castle);
+    check(std::count_if(cm.begin(),cm.end(),[](const muse::Move& m){return m.is_castling;})==2,"both white castling moves generated");
+    std::cout<<"Rules and perft tests passed\n";
 }
