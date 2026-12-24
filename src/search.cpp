@@ -25,6 +25,10 @@ private:
 };
 
 struct SearchContext {
+    SearchContext(const Evaluator& evaluator_arg, SearchLimits limits_arg)
+        : evaluator(evaluator_arg), limits(limits_arg),
+          started(std::chrono::steady_clock::now()) {}
+
     const Evaluator& evaluator;
     SearchLimits limits;
     std::chrono::steady_clock::time_point started;
@@ -87,7 +91,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     SearchResult result{};
     const Position original = position;
     SearchContext context{evaluator, limits};
-    context.started = std::chrono::steady_clock::now();
+
     context.has_deadline = limits.time_limit.count() > 0;
     if (context.has_deadline) context.deadline = context.started + limits.time_limit;
 
@@ -144,6 +148,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - context.started);
     assert(position == original);
+    (void)original;
     return result;
 }
 
