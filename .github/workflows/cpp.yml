@@ -23,7 +23,7 @@ jobs:
       - name: Search benchmark smoke test
         run: |
           output="$(./build/muse-engine --search 2)"
-          printf '%s\\n' "$output"
+          printf '%s\n' "$output"
           grep -q '^benchmark=search$' <<< "$output"
           grep -q '^completed_depth=2$' <<< "$output"
           grep -q '^nodes=' <<< "$output"
