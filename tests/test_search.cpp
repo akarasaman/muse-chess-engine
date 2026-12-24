@@ -55,6 +55,17 @@ int main() {
     check(stopped.nodes == 1, "node limit is respected");
     check(limited == limited_original, "node interruption restores exact root position");
 
+    auto deeper_limited = muse::starting_position();
+    const auto deeper_original = deeper_limited;
+    const auto interrupted_depth_two = muse::search(deeper_limited, zero,
+                                                     {.max_depth=8, .node_limit=21});
+    check(interrupted_depth_two.completed_depth == 1,
+          "interrupted depth two retains the completed depth-one result");
+    check(interrupted_depth_two.stop_reason == muse::SearchStopReason::node_limit,
+          "nested interruption reports node limit");
+    check(deeper_limited == deeper_original,
+          "nested interruption restores every root position field");
+
     muse::Position mate;
     check(muse::parse_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1", mate), "mate FEN parses");
     const auto mate_result = muse::search(mate, zero, {.max_depth=4});
@@ -78,6 +89,12 @@ int main() {
     muse::Position comparison_position;
     check(muse::parse_fen("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1", comparison_position),
           "material-tactic comparison FEN parses");
+    check(material.evaluate(comparison_position) == -400,
+          "material evaluator reports score from White's side-to-move perspective");
+    comparison_position.side_to_move = muse::Color::black;
+    check(material.evaluate(comparison_position) == 400,
+          "material evaluator reverses score for Black to move");
+    comparison_position.side_to_move = muse::Color::white;
     const auto comparison_moves = muse::generate_legal_moves(comparison_position);
     muse::Score reference_best = -muse::search_infinity;
     std::optional<muse::Move> reference_move;
