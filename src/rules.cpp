@@ -1,6 +1,8 @@
 #include "muse/rules.hpp"
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdlib>
 #include <cctype>
 #include <sstream>
 
