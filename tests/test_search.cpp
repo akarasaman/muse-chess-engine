@@ -100,9 +100,9 @@ int main() {
     check(mate_in_one.score == muse::mate_score - 1,
           "mate at the first child receives the correct ply-adjusted score");
 
-    // This legal KQK position has no mate in one, but Qd4+ forces Ka2 and then Qb2#.
+    // This legal KQK position has no mate in one: Kc2+ forces Ka2 and then Qa5#.
     muse::Position mate_in_two_position;
-    check(muse::parse_fen("8/8/8/8/8/8/8/k1KQ4 w - - 0 1", mate_in_two_position),
+    check(muse::parse_fen("8/8/8/8/8/8/8/k2KQ3 w - - 0 1", mate_in_two_position),
           "mate-in-two FEN parses");
     const auto mate_in_two = muse::search(mate_in_two_position, zero, {.max_depth=3});
     check(mate_in_two.score == muse::mate_score - 3,
