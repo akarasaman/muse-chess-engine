@@ -83,32 +83,32 @@ std::string move_name(const muse::Move& move) {
 }
 
 void print_environment() {
-    std::cout << "operating_system=" << operating_system() << '\\n'
-              << "architecture=" << architecture() << '\\n'
-              << "compiler=" << compiler() << '\\n'
-              << "cpu_model=" << cpu_model() << '\\n'
+    std::cout << "operating_system=" << operating_system() << '\n'
+              << "architecture=" << architecture() << '\n'
+              << "compiler=" << compiler() << '\n'
+              << "cpu_model=" << cpu_model() << '\n'
 #ifdef MUSE_BUILD_TYPE
-              << "build_type=" << MUSE_BUILD_TYPE << '\\n'
+              << "build_type=" << MUSE_BUILD_TYPE << '\n'
 #else
-              << "build_type=unknown\\n"
+              << "build_type=unknown\n"
 #endif
 #ifdef MUSE_GIT_COMMIT
-              << "commit=" << MUSE_GIT_COMMIT << '\\n'
+              << "commit=" << MUSE_GIT_COMMIT << '\n'
 #else
-              << "commit=unknown\\n"
+              << "commit=unknown\n"
 #endif
-              << "hardware_threads=" << std::thread::hardware_concurrency() << '\\n'
-              << "device=CPU\\n"
-              << "gpu_name=not_used\\n"
-              << "cuda_available=false\\n"
-              << "runtime_environment=native_host\\n";
+              << "hardware_threads=" << std::thread::hardware_concurrency() << '\n'
+              << "device=CPU\n"
+              << "gpu_name=not_used\n"
+              << "cuda_available=false\n"
+              << "runtime_environment=native_host\n";
 }
 
 void print_usage(const char* executable) {
-    std::cout << "MUSE CHESS ENGINE Phase 1\\n"
-              << "Usage:\\n"
-              << "  " << executable << " --perft <depth>\\n"
-              << "  " << executable << " --search <depth>\\n";
+    std::cout << "MUSE CHESS ENGINE Phase 1\n"
+              << "Usage:\n"
+              << "  " << executable << " --perft <depth>\n"
+              << "  " << executable << " --search <depth>\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -129,24 +129,24 @@ int main(int argc, char** argv) {
     const std::string_view command(argv[1]);
     if (command == "--perft") {
         if (!parse_depth(argv[2], depth, 10)) {
-            std::cerr << "Perft depth must be an integer from 1 to 10.\\n";
+            std::cerr << "Perft depth must be an integer from 1 to 10.\n";
             return 2;
         }
         auto position = muse::starting_position();
         const auto start = std::chrono::steady_clock::now();
         const std::uint64_t nodes = muse::perft(position, depth);
         const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        std::cout << "benchmark=perft\\nposition=starting_position\\ndepth=" << depth
-                  << "\\nnodes=" << nodes << "\\nelapsed_seconds=" << elapsed
-                  << "\\nnodes_per_second=" << (elapsed > 0.0 ? static_cast<double>(nodes) / elapsed : 0.0)
-                  << '\\n';
+        std::cout << "benchmark=perft\nposition=starting_position\ndepth=" << depth
+                  << "\nnodes=" << nodes << "\nelapsed_seconds=" << elapsed
+                  << "\nnodes_per_second=" << (elapsed > 0.0 ? static_cast<double>(nodes) / elapsed : 0.0)
+                  << '\n';
         print_environment();
         return 0;
     }
 
     if (command == "--search") {
         if (!parse_depth(argv[2], depth, muse::max_search_ply - 1)) {
-            std::cerr << "Search depth must be an integer from 1 to 127.\\n";
+            std::cerr << "Search depth must be an integer from 1 to 127.\n";
             return 2;
         }
         auto position = muse::starting_position();
@@ -154,15 +154,15 @@ int main(int argc, char** argv) {
         const auto result = muse::search(position, evaluator, {.max_depth = depth});
         const double seconds = static_cast<double>(result.elapsed.count()) / 1000.0;
         const double nps = seconds > 0.0 ? static_cast<double>(result.nodes) / seconds : 0.0;
-        std::cout << "benchmark=search\\nposition=starting_position\\n"
-                  << "requested_depth=" << depth << '\\n'
-                  << "completed_depth=" << result.completed_depth << '\\n'
-                  << "nodes=" << result.nodes << '\\n'
-                  << "elapsed_ms=" << result.elapsed.count() << '\\n'
-                  << "nodes_per_second=" << nps << '\\n'
-                  << "stop_reason=" << muse::to_string(result.stop_reason) << '\\n'
-                  << "root_score_cp=" << result.score << '\\n'
-                  << "best_move=" << (result.best_move ? move_name(*result.best_move) : "none") << '\\n';
+        std::cout << "benchmark=search\nposition=starting_position\n"
+                  << "requested_depth=" << depth << '\n'
+                  << "completed_depth=" << result.completed_depth << '\n'
+                  << "nodes=" << result.nodes << '\n'
+                  << "elapsed_ms=" << result.elapsed.count() << '\n'
+                  << "nodes_per_second=" << nps << '\n'
+                  << "stop_reason=" << muse::to_string(result.stop_reason) << '\n'
+                  << "root_score_cp=" << result.score << '\n'
+                  << "best_move=" << (result.best_move ? move_name(*result.best_move) : "none") << '\n';
         print_environment();
         return 0;
     }
