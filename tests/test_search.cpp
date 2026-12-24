@@ -19,11 +19,14 @@ public:
     muse::Score evaluate(const muse::Position&) const override { return 0; }
 };
 
-class OutOfRangeEvaluator final : public muse::Evaluator {
+class OutOfRangeAfterRootEvaluator final : public muse::Evaluator {
 public:
     muse::Score evaluate(const muse::Position&) const override {
-        return muse::max_static_evaluation_score + 1;
+        ++calls_;
+        return calls_ == 1 ? 0 : muse::max_static_evaluation_score + 1;
     }
+private:
+    mutable int calls_{0};
 };
 
 muse::Score reference_negamax(muse::Position& position, const muse::Evaluator& evaluator,
@@ -119,7 +122,7 @@ int main() {
           "a forced loss is scored by the actual mate distance");
 
     // Scores that overlap the mate range are rejected rather than corrupting mate ordering.
-    OutOfRangeEvaluator invalid_evaluator;
+    OutOfRangeAfterRootEvaluator invalid_evaluator;
     auto invalid_position = muse::starting_position();
     const auto invalid_original = invalid_position;
     bool rejected_score = false;
@@ -128,7 +131,7 @@ int main() {
     } catch (const std::out_of_range&) {
         rejected_score = true;
     }
-    check(rejected_score, "out-of-range static evaluation is rejected");
+    check(rejected_score, "out-of-range static evaluation inside the search tree is rejected");
     check(invalid_position == invalid_original,
           "invalid evaluator score does not alter the root position");
 
@@ -179,6 +182,24 @@ int main() {
     check(fake_timed.nodes == 1, "root deadline is checked before entering the search tree");
     check(fake_clock_position == fake_clock_original,
           "root deadline preserves the exact position");
+
+    // The same injected clock can expire at the first recursive node deterministically.
+    int tree_clock_calls = 0;
+    const auto tree_now = [&tree_clock_calls] {
+        return std::chrono::steady_clock::time_point{} +
+               std::chrono::milliseconds{tree_clock_calls++};
+    };
+    auto tree_clock_position = muse::starting_position();
+    const auto tree_clock_original = tree_clock_position;
+    const auto tree_timed = muse::search(
+        tree_clock_position, zero,
+        {.max_depth=4, .time_limit=std::chrono::milliseconds{3}, .clock_now=tree_now});
+    check(tree_timed.stop_reason == muse::SearchStopReason::time_limit,
+          "injected clock expires at the first recursive-node poll");
+    check(tree_timed.nodes == 2 && tree_timed.completed_depth == 0,
+          "recursive-node timeout does not publish an incomplete iteration");
+    check(tree_clock_position == tree_clock_original,
+          "recursive-node timeout restores the exact root position");
 
     // A real-clock smoke test complements the deterministic clock test.
     auto timed_position = muse::starting_position();
