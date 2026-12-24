@@ -191,6 +191,8 @@ std::uint64_t perft(Position& p,int depth) {
 bool parse_fen(const std::string& fen,Position& p) {
     std::istringstream in(fen); std::string board,side,castle,ep; unsigned half=0,full=1;
     if(!(in>>board>>side>>castle>>ep>>half>>full)) return false;
+    std::string extra;
+    if(in>>extra) return false;
     Position q{}; int rank=7,file=0;
     for(char c:board) {
         if(c=='/') { if(file!=8 || rank==0)return false; --rank;file=0;continue; }
@@ -203,11 +205,39 @@ bool parse_fen(const std::string& fen,Position& p) {
     }
     if(rank!=0||file!=8)return false;
     if(side=="w")q.side_to_move=Color::white;else if(side=="b")q.side_to_move=Color::black;else return false;
-    if(castle!="-") for(char c:castle) { switch(c){case 'K':q.castling.white_king_side=true;break;case 'Q':q.castling.white_queen_side=true;break;case 'k':q.castling.black_king_side=true;break;case 'q':q.castling.black_queen_side=true;break;default:return false;} }
-    if(ep!="-") { if(ep.size()!=2||ep[0]<'a'||ep[0]>'h'||ep[1]<'1'||ep[1]>'8')return false; q.en_passant_square=static_cast<Square>((ep[1]-'1')*8+ep[0]-'a'); }
+    if(castle!="-") for(char c:castle) {
+        switch(c) {
+            case 'K': if(q.castling.white_king_side)return false; q.castling.white_king_side=true; break;
+            case 'Q': if(q.castling.white_queen_side)return false; q.castling.white_queen_side=true; break;
+            case 'k': if(q.castling.black_king_side)return false; q.castling.black_king_side=true; break;
+            case 'q': if(q.castling.black_queen_side)return false; q.castling.black_queen_side=true; break;
+            default:return false;
+        }
+    }
+    if(ep!="-") {
+        if(ep.size()!=2||ep[0]<'a'||ep[0]>'h'||ep[1]<'1'||ep[1]>'8')return false;
+        q.en_passant_square=static_cast<Square>((ep[1]-'1')*8+ep[0]-'a');
+    }
     if(full==0||half>65535||full>65535)return false;
     q.halfmove_clock=static_cast<std::uint16_t>(half);q.fullmove_number=static_cast<std::uint16_t>(full);
+    const Bitboard back_ranks=0xFF000000000000FFULL;
+    if((q.pieces[0][idx(PieceType::pawn)]|q.pieces[1][idx(PieceType::pawn)])&back_ranks)return false;
     if(std::popcount(q.pieces[0][idx(PieceType::king)])!=1||std::popcount(q.pieces[1][idx(PieceType::king)])!=1)return false;
+    const Square wk=static_cast<Square>(std::countr_zero(q.pieces[0][idx(PieceType::king)]));
+    const Square bk=static_cast<Square>(std::countr_zero(q.pieces[1][idx(PieceType::king)]));
+    if(std::abs(file_of(wk)-file_of(bk))<=1 && std::abs(rank_of(wk)-rank_of(bk))<=1)return false;
+    if(q.castling.white_king_side && (piece_at(q,4)!=make_piece(Color::white,PieceType::king)||piece_at(q,7)!=make_piece(Color::white,PieceType::rook)))return false;
+    if(q.castling.white_queen_side && (piece_at(q,4)!=make_piece(Color::white,PieceType::king)||piece_at(q,0)!=make_piece(Color::white,PieceType::rook)))return false;
+    if(q.castling.black_king_side && (piece_at(q,60)!=make_piece(Color::black,PieceType::king)||piece_at(q,63)!=make_piece(Color::black,PieceType::rook)))return false;
+    if(q.castling.black_queen_side && (piece_at(q,60)!=make_piece(Color::black,PieceType::king)||piece_at(q,56)!=make_piece(Color::black,PieceType::rook)))return false;
+    if(q.en_passant_square!=no_square) {
+        const int expected_rank=q.side_to_move==Color::white?5:2;
+        if(rank_of(q.en_passant_square)!=expected_rank || piece_at(q,q.en_passant_square)!=Piece::none)return false;
+        const int captured_square=static_cast<int>(q.en_passant_square)+(q.side_to_move==Color::white?-8:8);
+        const int origin_square=static_cast<int>(q.en_passant_square)+(q.side_to_move==Color::white?8:-8);
+        if(piece_at(q,static_cast<Square>(captured_square))!=make_piece(opposite(q.side_to_move),PieceType::pawn))return false;
+        if(piece_at(q,static_cast<Square>(origin_square))!=Piece::none)return false;
+    }
     p=q;return true;
 }
 std::string to_fen(const Position& p) {
