@@ -25,7 +25,20 @@ endif()
 
 add_executable(muse-engine src/main.cpp)
 target_link_libraries(muse-engine PRIVATE muse_engine)
-target_compile_definitions(muse-engine PRIVATE MUSE_BUILD_TYPE="$<CONFIG>")
+execute_process(
+    COMMAND git rev-parse --short HEAD
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    OUTPUT_VARIABLE MUSE_GIT_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+)
+if(NOT MUSE_GIT_COMMIT)
+    set(MUSE_GIT_COMMIT "unknown")
+endif()
+target_compile_definitions(muse-engine PRIVATE
+    MUSE_BUILD_TYPE="$<CONFIG>"
+    MUSE_GIT_COMMIT="${MUSE_GIT_COMMIT}"
+)
 
 enable_testing()
 add_executable(muse-engine-tests tests/test_main.cpp)
