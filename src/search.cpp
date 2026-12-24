@@ -120,7 +120,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     if (root_moves.empty()) {
         result.terminal = true;
         result.score = in_check(position, position.side_to_move) ? -mate_score : 0;
-        result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         result.nodes = 1;
         return result;
@@ -131,7 +131,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     if (context.deadline_expired()) {
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
-        result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         assert(position == original);
         return result;
@@ -141,7 +141,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     if (context.deadline_expired()) {
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
-        result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         assert(position == original);
         return result;
@@ -184,7 +184,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         result.stop_reason = SearchStopReason::depth_limit;
     }
     result.nodes = context.nodes;
-    result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+    result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
         context.now() - context.started);
     assert(position == original);
     (void)original;
