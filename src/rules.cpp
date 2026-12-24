@@ -118,7 +118,7 @@ std::vector<Move> generate_pseudo_legal_moves(const Position& p) {
                     for(int n=1;n<8;++n) { int nf=f+dirs[i][0]*n,nr=r+dirs[i][1]*n; if(!inside(nf,nr)) break;
                         int to=nr*8+nf; Piece dst=piece_at(p,static_cast<Square>(to));
                         if(dst==Piece::none) add_move(out,from,to);
-                        else { if(piece_color(dst)==them) add_move(out,from,to); break; }
+                        else { if(piece_color(dst)==them && piece_type(dst)!=PieceType::king) add_move(out,from,to); break; }
                     }
                 }
             }
