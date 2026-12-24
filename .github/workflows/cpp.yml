@@ -27,6 +27,8 @@ jobs:
           grep -q '^benchmark=search$' <<< "$output"
           grep -q '^completed_depth=2$' <<< "$output"
           grep -q '^nodes=' <<< "$output"
+          grep -q '^elapsed_ns=' <<< "$output"
+          grep -q '^nodes_per_second=' <<< "$output"
           grep -q '^root_score=' <<< "$output"
           grep -q '^best_move=' <<< "$output"
           grep -q '^device=CPU$' <<< "$output"
