@@ -28,6 +28,8 @@ struct SearchLimits {
     int max_depth{8};
     std::uint64_t node_limit{0}; // zero means unlimited
     std::chrono::milliseconds time_limit{0}; // zero means unlimited
+    // Deadline checks follow root move generation/evaluation, then the first child and every 256 nodes.
+    // A single move-generation or evaluator call is not preemptible; expiry is observed at the next check.
     // Optional deterministic clock source for tests; empty uses steady_clock::now().
     std::function<std::chrono::steady_clock::time_point()> clock_now{};
 };
