@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -123,7 +124,7 @@ void print_environment() {
               << "device=CPU\n"
               << "gpu_name=not_used\n"
               << "cuda_available=false\n"
-              << "runtime_environment=\n";
+              << "runtime_environment=" << runtime_environment() << '\n';
 }
 
 void print_usage(const char* executable) {
