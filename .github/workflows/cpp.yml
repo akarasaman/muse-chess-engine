@@ -35,3 +35,16 @@ jobs:
           grep -q '^gpu_name=not_used$' <<< "$output"
           grep -q '^cuda_available=false$' <<< "$output"
           grep -q '^runtime_environment=native_host$' <<< "$output"
+
+  debug-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Debug
+        run: cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
+      - name: Build Debug
+        run: cmake --build build-debug --parallel 2
+      - name: Test Debug
+        run: ctest --test-dir build-debug --output-on-failure
+      - name: Perft Debug smoke test
+        run: ./build-debug/muse-engine --perft 4
