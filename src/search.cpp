@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cassert>
 #include <chrono>
+#include <stdexcept>
+#include <utility>
 
 namespace muse {
 namespace {
@@ -24,19 +26,39 @@ private:
     bool active_{false};
 };
 
+Score checked_evaluation(const Evaluator& evaluator, const Position& position) {
+    const Score score = evaluator.evaluate(position);
+    if (score < -max_static_evaluation_score || score > max_static_evaluation_score) {
+        throw std::out_of_range("Evaluator score exceeds the permitted static-evaluation range");
+    }
+    return score;
+}
+
 struct SearchContext {
     SearchContext(const Evaluator& evaluator_arg, SearchLimits limits_arg)
-        : evaluator(evaluator_arg), limits(limits_arg),
-          started(std::chrono::steady_clock::now()) {}
+        : evaluator(evaluator_arg), limits(std::move(limits_arg)),
+          clock_now(limits.clock_now), started(now()) {}
 
     const Evaluator& evaluator;
     SearchLimits limits;
+    std::function<std::chrono::steady_clock::time_point()> clock_now;
     std::chrono::steady_clock::time_point started;
     std::chrono::steady_clock::time_point deadline;
     bool has_deadline{false};
     std::uint64_t nodes{0};
     bool aborted{false};
     SearchStopReason reason{SearchStopReason::completed};
+
+    [[nodiscard]] std::chrono::steady_clock::time_point now() const {
+        return clock_now ? clock_now() : std::chrono::steady_clock::now();
+    }
+
+    bool deadline_expired() {
+        if (!has_deadline || now() < deadline) return false;
+        aborted = true;
+        reason = SearchStopReason::time_limit;
+        return true;
+    }
 
     void visit_node() {
         if (aborted) return;
@@ -46,10 +68,8 @@ struct SearchContext {
             return;
         }
         ++nodes;
-        if (has_deadline && (nodes == 2 || (nodes & 255U) == 0U) &&
-            std::chrono::steady_clock::now() >= deadline) {
-            aborted = true;
-            reason = SearchStopReason::time_limit;
+        if (has_deadline && (nodes == 2 || (nodes & 255U) == 0U)) {
+            (void)deadline_expired();
         }
     }
 };
@@ -69,7 +89,7 @@ Score negamax(Position& position, SearchContext& context, int depth,
     if (moves.empty()) {
         return in_check(position, position.side_to_move) ? -mate_score + ply : 0;
     }
-    if (depth <= 0) return context.evaluator.evaluate(position);
+    if (depth <= 0) return checked_evaluation(context.evaluator, position);
 
     Score best = -search_infinity;
     for (const Move& move : moves) {
@@ -101,17 +121,35 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         result.terminal = true;
         result.score = in_check(position, position.side_to_move) ? -mate_score : 0;
         result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - context.started);
+            context.now() - context.started);
         result.nodes = 1;
         return result;
     }
 
-    // Deterministic fallback exists even if no complete iteration fits the budget.
+    // A legal fallback is retained even when the deadline expires during root setup.
     result.best_move = root_moves.front();
-    result.score = evaluator.evaluate(position);
+    if (context.deadline_expired()) {
+        result.stop_reason = context.reason;
+        result.nodes = context.nodes;
+        result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            context.now() - context.started);
+        assert(position == original);
+        return result;
+    }
+
+    result.score = checked_evaluation(evaluator, position);
+    if (context.deadline_expired()) {
+        result.stop_reason = context.reason;
+        result.nodes = context.nodes;
+        result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            context.now() - context.started);
+        assert(position == original);
+        return result;
+    }
+
     const int max_depth = std::clamp(limits.max_depth, 1, max_search_ply - 1);
 
-    for (int depth = 1; depth <= max_depth; ++depth) {
+    for (int depth = 1; depth <= max_depth && !context.aborted; ++depth) {
         const std::uint64_t nodes_before = context.nodes;
         Score alpha = -search_infinity;
         Score best_score = -search_infinity;
@@ -147,7 +185,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     }
     result.nodes = context.nodes;
     result.elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - context.started);
+        context.now() - context.started);
     assert(position == original);
     (void)original;
     return result;
