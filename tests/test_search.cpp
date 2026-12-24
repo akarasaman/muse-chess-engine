@@ -45,6 +45,11 @@ int main() {
     check(result.completed_depth == 3, "iterative deepening completes requested depth");
     check(result.score == 0, "zero evaluator returns zero score");
     check(start == original, "search restores the exact root position");
+    auto repeated_position = muse::starting_position();
+    const auto repeated = muse::search(repeated_position, zero, {.max_depth=3});
+    check(repeated.best_move == result.best_move && repeated.score == result.score &&
+          repeated.nodes == result.nodes && repeated.completed_depth == result.completed_depth,
+          "identical node-unbounded searches are deterministic");
 
     auto limited = muse::starting_position();
     const auto limited_original = limited;
@@ -82,7 +87,8 @@ int main() {
     check(muse::parse_fen("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", horizon_mate), "mate-in-one FEN parses");
     const auto mate_in_one = muse::search(horizon_mate, zero, {.max_depth=1});
     check(mate_in_one.best_move.has_value(), "mate-in-one position returns a move");
-    check(mate_in_one.score >= muse::mate_score - 2, "terminal child is detected at depth horizon");
+    check(mate_in_one.score == muse::mate_score - 1,
+          "mate at the first child receives the correct ply-adjusted score");
 
     // Alpha-Beta must preserve the unpruned full-window root score and stable first-best move.
     muse::MaterialEvaluator material;
@@ -117,7 +123,11 @@ int main() {
     const auto timed = muse::search(timed_position, zero,
                                     {.max_depth=40, .time_limit=std::chrono::milliseconds{1}});
     check(timed.best_move.has_value(), "timed search retains a legal move");
+    check(timed.stop_reason == muse::SearchStopReason::time_limit,
+          "real-clock smoke test reaches its deadline");
     check(timed.elapsed < std::chrono::milliseconds{500}, "timed search has bounded elapsed time");
+    check(timed_position == muse::starting_position(),
+          "real-clock interruption restores the exact root position");
 
     std::cout << "Search tests passed\\n";
     return EXIT_SUCCESS;
