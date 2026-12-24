@@ -95,7 +95,8 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     context.has_deadline = limits.time_limit.count() > 0;
     if (context.has_deadline) context.deadline = context.started + limits.time_limit;
 
-    context.nodes = 1; // Count the root position as a searched node.\n    auto root_moves = generate_legal_moves(position);
+    context.nodes = 1; // Count the root position as a searched node.
+    auto root_moves = generate_legal_moves(position);
     if (root_moves.empty()) {
         result.terminal = true;
         result.score = in_check(position, position.side_to_move) ? -mate_score : 0;
