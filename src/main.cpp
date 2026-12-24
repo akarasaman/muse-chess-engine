@@ -152,13 +152,15 @@ int main(int argc, char** argv) {
         auto position = muse::starting_position();
         muse::MaterialEvaluator evaluator;
         const auto result = muse::search(position, evaluator, {.max_depth = depth});
-        const double seconds = static_cast<double>(result.elapsed.count()) / 1000.0;
+        const double seconds = std::chrono::duration<double>(result.elapsed).count();
+        const double elapsed_ms = static_cast<double>(result.elapsed.count()) / 1'000'000.0;
         const double nps = seconds > 0.0 ? static_cast<double>(result.nodes) / seconds : 0.0;
         std::cout << "benchmark=search\nposition=starting_position\n"
                   << "requested_depth=" << depth << '\n'
                   << "completed_depth=" << result.completed_depth << '\n'
                   << "nodes=" << result.nodes << '\n'
-                  << "elapsed_ms=" << result.elapsed.count() << '\n'
+                  << "elapsed_ms=" << elapsed_ms << '\n'
+                  << "elapsed_ns=" << result.elapsed.count() << '\n'
                   << "nodes_per_second=" << nps << '\n'
                   << "stop_reason=" << muse::to_string(result.stop_reason) << '\n'
                   << "root_score=" << result.score << '\n'
