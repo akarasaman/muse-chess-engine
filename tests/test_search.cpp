@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 
 namespace {
 void check(bool condition, const char* message) {
@@ -14,6 +15,23 @@ class ZeroEvaluator final : public muse::Evaluator {
 public:
     muse::Score evaluate(const muse::Position&) const override { return 0; }
 };
+muse::Score reference_negamax(muse::Position& position, const muse::Evaluator& evaluator,
+                              int depth, int ply = 0) {
+    const auto moves = muse::generate_legal_moves(position);
+    if (moves.empty()) {
+        return muse::in_check(position, position.side_to_move) ? -muse::mate_score + ply : 0;
+    }
+    if (depth == 0) return evaluator.evaluate(position);
+    muse::Score best = -muse::search_infinity;
+    for (const auto& move : moves) {
+        muse::UndoState undo;
+        check(muse::make_move(position, move, undo), "reference move applies");
+        const auto score = -reference_negamax(position, evaluator, depth - 1, ply + 1);
+        muse::unmake_move(position, undo);
+        if (score > best) best = score;
+    }
+    return best;
+}
 }
 
 int main() {
@@ -52,6 +70,33 @@ int main() {
     const auto mate_in_one = muse::search(horizon_mate, zero, {.max_depth=1});
     check(mate_in_one.best_move.has_value(), "mate-in-one position returns a move");
     check(mate_in_one.score >= muse::mate_score - 2, "terminal child is detected at depth horizon");
+
+    // Alpha-Beta must preserve the unpruned full-window root score and stable first-best move.
+    muse::MaterialEvaluator material;
+    auto comparison_position = muse::starting_position();
+    const auto comparison_moves = muse::generate_legal_moves(comparison_position);
+    muse::Score reference_best = -muse::search_infinity;
+    std::optional<muse::Move> reference_move;
+    for (const auto& move : comparison_moves) {
+        muse::UndoState undo;
+        check(muse::make_move(comparison_position, move, undo), "reference root move applies");
+        const auto score = -reference_negamax(comparison_position, material, 2, 1);
+        muse::unmake_move(comparison_position, undo);
+        if (!reference_move || score > reference_best) {
+            reference_best = score;
+            reference_move = move;
+        }
+    }
+    const auto alpha_beta = muse::search(comparison_position, material, {.max_depth=2});
+    check(alpha_beta.score == reference_best, "Alpha-Beta score matches unpruned reference");
+    check(alpha_beta.best_move == reference_move, "Alpha-Beta move matches deterministic reference");
+
+    // A short real-clock limit must return promptly and preserve a legal move.
+    auto timed_position = muse::starting_position();
+    const auto timed = muse::search(timed_position, zero,
+                                    {.max_depth=40, .time_limit=std::chrono::milliseconds{1}});
+    check(timed.best_move.has_value(), "timed search retains a legal move");
+    check(timed.elapsed < std::chrono::milliseconds{500}, "timed search has bounded elapsed time");
 
     std::cout << "Search tests passed\\n";
     return EXIT_SUCCESS;
