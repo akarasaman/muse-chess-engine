@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
                   << "elapsed_ms=" << result.elapsed.count() << '\n'
                   << "nodes_per_second=" << nps << '\n'
                   << "stop_reason=" << muse::to_string(result.stop_reason) << '\n'
-                  << "root_score_cp=" << result.score << '\n'
+                  << "root_score=" << result.score << '\n'
                   << "best_move=" << (result.best_move ? move_name(*result.best_move) : "none") << '\n';
         print_environment();
         return 0;
