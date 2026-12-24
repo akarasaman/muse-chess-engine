@@ -163,8 +163,10 @@ bool make_move(Position& p,const Move& m,UndoState& undo) {
         else p.castling.black_king_side=p.castling.black_queen_side=false;
     }
     auto clear_rook_right=[&](Square s) {
-        if(s==0)p.castling.white_queen_side=false; if(s==7)p.castling.white_king_side=false;
-        if(s==56)p.castling.black_queen_side=false; if(s==63)p.castling.black_king_side=false;
+        if(s==0) p.castling.white_queen_side=false;
+        if(s==7) p.castling.white_king_side=false;
+        if(s==56) p.castling.black_queen_side=false;
+        if(s==63) p.castling.black_king_side=false;
     };
     if(type==PieceType::rook) clear_rook_right(m.from);
     if(captured!=Piece::none && piece_type(captured)==PieceType::rook) clear_rook_right(m.to);
@@ -185,7 +187,12 @@ std::vector<Move> generate_legal_moves(Position& p) {
 std::uint64_t perft(Position& p,int depth) {
     if(depth<=0) return 1;
     auto moves=generate_legal_moves(p); std::uint64_t nodes=0;
-    for(const Move& m:moves) { UndoState u; make_move(p,m,u); nodes+=perft(p,depth-1); unmake_move(p,u); }
+    for(const Move& m:moves) {
+        UndoState u;
+        if(!make_move(p,m,u)) continue;
+        nodes+=perft(p,depth-1);
+        unmake_move(p,u);
+    }
     return nodes;
 }
 bool parse_fen(const std::string& fen,Position& p) {
