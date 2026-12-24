@@ -6,7 +6,12 @@
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
+./build/muse-engine --perft 5
 ```
+
+The benchmark prints node count, elapsed time, NPS, OS, architecture, compiler, build type, hardware thread count, and the CPU-only execution flags. Run it on the target VM after building there; GitHub-hosted runner measurements are not substitutes for target-machine measurements.
+
+Record the complete output alongside the exact commit SHA. The benchmark uses the initial position and is a throughput/correctness diagnostic, not a playing-strength measurement.
 
 ## Issue-driven execution
 
