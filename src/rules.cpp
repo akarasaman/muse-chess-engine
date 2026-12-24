@@ -86,8 +86,16 @@ std::vector<Move> generate_pseudo_legal_moves(const Position& p) {
             }
             for(int df:{-1,1}) if(inside(f+df,nr)) {
                 int to=nr*8+f+df; Piece dst=piece_at(p,static_cast<Square>(to));
-                if((dst!=Piece::none && piece_color(dst)==them) || p.en_passant_square==to)
-                    { bool ep=p.en_passant_square==to; std::size_t before=out.size(); add_pawn_move(out,from,to,nr==last); for(std::size_t k=before;k<out.size();++k) out[k].is_en_passant=ep; }
+                if(dst!=Piece::none && piece_color(dst)==them && piece_type(dst)!=PieceType::king) {
+                    add_pawn_move(out,from,to,nr==last);
+                } else if(dst==Piece::none && p.en_passant_square==to) {
+                    const int captured_square=to+(us==Color::white?-8:8);
+                    if(piece_at(p,static_cast<Square>(captured_square))==make_piece(them,PieceType::pawn)) {
+                        const std::size_t before=out.size();
+                        add_pawn_move(out,from,to,nr==last);
+                        for(std::size_t k=before;k<out.size();++k) out[k].is_en_passant=true;
+                    }
+                }
             }
         } else {
             constexpr int knight[8][2]={{1,2},{2,1},{2,-1},{1,-2},{-1,-2},{-2,-1},{-2,1},{-1,2}};
@@ -95,14 +103,14 @@ std::vector<Move> generate_pseudo_legal_moves(const Position& p) {
             if(t==PieceType::knight || t==PieceType::king) {
                 for(auto& d:knight) if(t==PieceType::knight && inside(f+d[0],r+d[1])) {
                     int to=(r+d[1])*8+f+d[0]; Piece dst=piece_at(p,static_cast<Square>(to));
-                    if(dst==Piece::none || piece_color(dst)==them) add_move(out,from,to);
+                    if(dst==Piece::none || (piece_color(dst)==them && piece_type(dst)!=PieceType::king)) add_move(out,from,to);
                 }
                 for(auto& d:dirs) if((t==PieceType::king || t==PieceType::queen || (t==PieceType::bishop && d[0]!=0 && d[1]!=0) || (t==PieceType::rook && (d[0]==0 || d[1]==0)))) {
                     int max=t==PieceType::king?1:7;
                     for(int n=1;n<=max;++n) { int nf=f+d[0]*n,nr=r+d[1]*n; if(!inside(nf,nr)) break;
                         int to=nr*8+nf; Piece dst=piece_at(p,static_cast<Square>(to));
                         if(dst==Piece::none) add_move(out,from,to);
-                        else { if(piece_color(dst)==them) add_move(out,from,to); break; }
+                        else { if(piece_color(dst)==them && piece_type(dst)!=PieceType::king) add_move(out,from,to); break; }
                     }
                 }
             } else {
