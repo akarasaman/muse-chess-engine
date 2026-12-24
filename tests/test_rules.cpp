@@ -86,5 +86,73 @@ int main(){
     for(auto it=history.rbegin();it!=history.rend();++it) muse::unmake_move(random_position,*it);
     check(random_position==random_start,"400-ply random make/unmake restores exact position");
 
+
+    // Pin legality: the e2 rook may not expose its king by leaving the e-file.
+    muse::Position pinned;
+    check(muse::parse_fen("4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1",pinned),"pinned-piece FEN");
+    auto pinned_moves=muse::generate_legal_moves(pinned);
+    check(std::none_of(pinned_moves.begin(),pinned_moves.end(),[](const muse::Move& m){
+        return m.from==12 && (m.to==11 || m.to==13);
+    }),"pinned rook cannot move sideways");
+
+    // En passant must be rejected when removing both pawns opens a rook line to the king.
+    muse::Position ep_discovered;
+    check(muse::parse_fen("4k3/8/8/K4Ppr/8/8/8/8 w - g6 0 1",ep_discovered),"en-passant discovered-check FEN");
+    auto ep_discovered_moves=muse::generate_legal_moves(ep_discovered);
+    check(std::none_of(ep_discovered_moves.begin(),ep_discovered_moves.end(),[](const muse::Move& m){
+        return m.is_en_passant;
+    }),"en-passant discovered check is illegal");
+
+    // Castling is forbidden when the king starts in check or crosses/lands on an attacked square.
+    muse::Position castle_in_check;
+    check(muse::parse_fen("k3r3/8/8/8/8/8/8/4K2R w K - 0 1",castle_in_check),"castling while checked FEN");
+    auto checked_castles=muse::generate_legal_moves(castle_in_check);
+    check(std::none_of(checked_castles.begin(),checked_castles.end(),[](const muse::Move& m){return m.is_castling;}),
+          "cannot castle out of check");
+
+    muse::Position castle_through_check;
+    check(muse::parse_fen("4kr2/8/8/8/8/8/8/4K2R w K - 0 1",castle_through_check),"castling-through-check FEN");
+    auto through_check_moves=muse::generate_legal_moves(castle_through_check);
+    check(std::none_of(through_check_moves.begin(),through_check_moves.end(),[](const muse::Move& m){return m.is_castling;}),
+          "cannot castle through attacked transit square");
+
+    muse::Position castle_into_check;
+    check(muse::parse_fen("4k1r1/8/8/8/8/8/8/4K2R w K - 0 1",castle_into_check),"castling-into-check FEN");
+    auto into_check_moves=muse::generate_legal_moves(castle_into_check);
+    check(std::none_of(into_check_moves.begin(),into_check_moves.end(),[](const muse::Move& m){return m.is_castling;}),
+          "cannot castle onto attacked destination square");
+
+    // Checkmate and stalemate are distinguishable from legal moves plus check status.
+    muse::Position checkmate;
+    check(muse::parse_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1",checkmate),"checkmate FEN");
+    check(muse::in_check(checkmate,muse::Color::black),"checkmate side is in check");
+    check(muse::generate_legal_moves(checkmate).empty(),"checkmate side has no legal moves");
+
+    muse::Position stalemate;
+    check(muse::parse_fen("7k/5Q2/5K2/8/8/8/8/8 b - - 0 1",stalemate),"stalemate FEN");
+    check(!muse::in_check(stalemate,muse::Color::black),"stalemate side is not in check");
+    check(muse::generate_legal_moves(stalemate).empty(),"stalemate side has no legal moves");
+
+    // Promotion captures and corner-rook capture must update state and rights correctly.
+    muse::Position promotion_capture;
+    check(muse::parse_fen("4k2r/6P1/8/8/8/8/8/4K3 w k - 0 1",promotion_capture),"promotion-capture FEN");
+    auto promotion_capture_moves=muse::generate_legal_moves(promotion_capture);
+    check(std::count_if(promotion_capture_moves.begin(),promotion_capture_moves.end(),[](const muse::Move& m){
+        return m.is_promotion && m.to==63;
+    })==4,"all four capture-promotions generated");
+
+    muse::Position rook_capture;
+    check(muse::parse_fen("4k2r/8/8/8/8/8/8/4K2R w k - 0 1",rook_capture),"corner-rook capture FEN");
+    auto rook_capture_moves=muse::generate_legal_moves(rook_capture);
+    auto capture_black_rook=std::find_if(rook_capture_moves.begin(),rook_capture_moves.end(),[](const muse::Move& m){
+        return m.from==7 && m.to==63;
+    });
+    check(capture_black_rook!=rook_capture_moves.end(),"white rook can capture corner rook");
+    muse::UndoState rook_capture_undo;
+    check(muse::make_move(rook_capture,*capture_black_rook,rook_capture_undo),"corner-rook capture applies");
+    check(!rook_capture.castling.black_king_side,"capturing corner rook clears opponent castling right");
+    muse::unmake_move(rook_capture,rook_capture_undo);
+    check(rook_capture.castling.black_king_side,"unmake restores opponent castling right");
+
     std::cout<<"Rules and perft tests passed\\n";
 }
