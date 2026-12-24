@@ -31,6 +31,19 @@ int main(){
     check(muse::perft(kiwi,2)==2039,"Kiwipete perft 2");
     check(muse::perft(kiwi,3)==97862,"Kiwipete perft 3");
 
+    muse::Position perft3;
+    check(muse::parse_fen("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",perft3),"Perft position 3 FEN");
+    check(muse::perft(perft3,1)==14,"Perft position 3 depth 1");
+    check(muse::perft(perft3,2)==191,"Perft position 3 depth 2");
+    check(muse::perft(perft3,3)==2812,"Perft position 3 depth 3");
+    check(muse::perft(perft3,4)==43238,"Perft position 3 depth 4");
+
+    muse::Position perft4;
+    check(muse::parse_fen("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",perft4),"Perft position 4 FEN");
+    check(muse::perft(perft4,1)==6,"Perft position 4 depth 1");
+    check(muse::perft(perft4,2)==264,"Perft position 4 depth 2");
+    check(muse::perft(perft4,3)==9467,"Perft position 4 depth 3");
+
     muse::Position promotion;
     check(muse::parse_fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1",promotion),"promotion FEN");
     auto pm=muse::generate_legal_moves(promotion);
