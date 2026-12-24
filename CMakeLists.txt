@@ -23,6 +23,7 @@ endif()
 
 add_executable(muse-engine src/main.cpp)
 target_link_libraries(muse-engine PRIVATE muse_engine)
+target_compile_definitions(muse-engine PRIVATE MUSE_BUILD_TYPE="$<CONFIG>")
 
 enable_testing()
 add_executable(muse-engine-tests tests/test_main.cpp)
