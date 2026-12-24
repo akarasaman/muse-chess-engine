@@ -1,6 +1,8 @@
 #include "muse/search.hpp"
 
+#include <chrono>
 #include <cstdlib>
+#include <optional>
 #include <iostream>
 #include <limits>
 
