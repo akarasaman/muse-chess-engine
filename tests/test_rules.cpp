@@ -25,6 +25,18 @@ int main(){
     check(!muse::parse_fen("4k3/8/8/8/8/8/8/4K3 w - d5 0 1",malformed),"en-passant target on wrong rank rejected");
     check(!muse::parse_fen("8/8/8/8/8/8/4k3/4K3 w - - 0 1",malformed),"adjacent kings rejected");
 
+    // FEN syntax parsing is distinct from standard-position legality validation.
+    muse::Position side_to_move_checked;
+    check(muse::parse_fen("k3r3/8/8/8/8/8/8/4K3 w - - 0 1",side_to_move_checked),
+          "FEN parser accepts a position where the side to move is in check");
+    check(muse::is_position_legal(side_to_move_checked),
+          "position validator accepts check against the side to move");
+    muse::Position previous_side_checked;
+    check(muse::parse_fen("4k3/8/8/8/8/8/8/K3R3 w - - 0 1",previous_side_checked),
+          "FEN parser preserves syntactically valid but unreachable position");
+    check(!muse::is_position_legal(previous_side_checked),
+          "position validator rejects check against the side not to move");
+
     muse::Position kiwi;
     check(muse::parse_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",kiwi),"Kiwipete FEN parse");
     check(muse::perft(kiwi,1)==48,"Kiwipete perft 1");
@@ -68,6 +80,49 @@ int main(){
     check(muse::parse_fen("k7/8/8/8/8/8/8/R3K3 w - - 0 1",adjacent_kings),"king-capture defensive FEN parses");
     auto king_moves=muse::generate_pseudo_legal_moves(adjacent_kings);
     check(std::none_of(king_moves.begin(),king_moves.end(),[](const muse::Move& m){return m.from==0 && m.to==56;}),"rook never generates a king capture");
+
+    // Move clocks saturate instead of wrapping and remain FEN-serializable.
+    muse::Position halfmove_limit;
+    check(muse::parse_fen("4k3/8/8/8/8/8/8/R3K3 w - - 65535 1",halfmove_limit),
+          "halfmove-limit FEN parses");
+    auto halfmove_moves=muse::generate_legal_moves(halfmove_limit);
+    auto quiet_at_limit=std::find_if(halfmove_moves.begin(),halfmove_moves.end(),[](const muse::Move& m){
+        return m.from==0 && m.to==8;
+    });
+    check(quiet_at_limit!=halfmove_moves.end(),"quiet move exists at halfmove limit");
+    muse::UndoState halfmove_undo;
+    check(muse::make_move(halfmove_limit,*quiet_at_limit,halfmove_undo),"quiet move at halfmove limit applies");
+    check(halfmove_limit.halfmove_clock==65535,"halfmove clock saturates at uint16 maximum");
+    muse::Position halfmove_roundtrip;
+    check(muse::parse_fen(muse::to_fen(halfmove_limit),halfmove_roundtrip) &&
+          halfmove_roundtrip==halfmove_limit,"saturated halfmove FEN round-trip");
+
+    muse::Position fullmove_limit;
+    check(muse::parse_fen("4k2r/8/8/8/8/8/8/4K3 b - - 17 65535",fullmove_limit),
+          "fullmove-limit FEN parses");
+    auto fullmove_moves=muse::generate_legal_moves(fullmove_limit);
+    auto black_quiet=std::find_if(fullmove_moves.begin(),fullmove_moves.end(),[](const muse::Move& m){
+        return m.from==63 && m.to==55;
+    });
+    check(black_quiet!=fullmove_moves.end(),"black quiet move exists at fullmove limit");
+    muse::UndoState fullmove_undo;
+    check(muse::make_move(fullmove_limit,*black_quiet,fullmove_undo),"black move at fullmove limit applies");
+    check(fullmove_limit.fullmove_number==65535,"fullmove number saturates at uint16 maximum");
+    muse::Position fullmove_roundtrip;
+    check(muse::parse_fen(muse::to_fen(fullmove_limit),fullmove_roundtrip) &&
+          fullmove_roundtrip==fullmove_limit,"saturated fullmove FEN round-trip");
+
+    muse::Position pawn_reset;
+    check(muse::parse_fen("4k3/8/8/8/8/8/4P3/4K3 w - - 65535 1",pawn_reset),
+          "pawn-reset FEN parses");
+    auto pawn_moves=muse::generate_legal_moves(pawn_reset);
+    auto pawn_push=std::find_if(pawn_moves.begin(),pawn_moves.end(),[](const muse::Move& m){
+        return m.from==12 && m.to==20;
+    });
+    check(pawn_push!=pawn_moves.end(),"pawn move exists at halfmove limit");
+    muse::UndoState pawn_undo;
+    check(muse::make_move(pawn_reset,*pawn_push,pawn_undo),"pawn move at halfmove limit applies");
+    check(pawn_reset.halfmove_clock==0,"pawn move resets saturated halfmove clock");
 
     // Deterministic random legal play followed by full unwind must restore every state field.
     muse::Position random_position=muse::starting_position();
