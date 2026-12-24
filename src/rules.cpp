@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <sstream>
+#include <limits>
 
 namespace muse {
 namespace {
@@ -173,12 +174,35 @@ bool make_move(Position& p,const Move& m,UndoState& undo) {
     p.en_passant_square=no_square;
     if(type==PieceType::pawn && std::abs(static_cast<int>(m.to)-static_cast<int>(m.from))==16)
         p.en_passant_square=static_cast<Square>((static_cast<int>(m.from)+static_cast<int>(m.to))/2);
-    p.halfmove_clock=(type==PieceType::pawn || captured!=Piece::none)?0:static_cast<std::uint16_t>(p.halfmove_clock+1);
-    if(us==Color::black) ++p.fullmove_number;
+    if (type==PieceType::pawn || captured!=Piece::none) {
+        p.halfmove_clock=0;
+    } else if (p.halfmove_clock<std::numeric_limits<std::uint16_t>::max()) {
+        ++p.halfmove_clock;
+    }
+    if(us==Color::black && p.fullmove_number<std::numeric_limits<std::uint16_t>::max()) {
+        ++p.fullmove_number;
+    }
     p.side_to_move=opposite(us);
     return true;
 }
 void unmake_move(Position& p,const UndoState& u) noexcept { p=u.previous; }
+
+bool is_position_legal(const Position& p) noexcept {
+    // Consistency check only; this does not prove historical reachability.
+    if (std::popcount(p.pieces[idx(Color::white)][idx(PieceType::king)]) != 1 ||
+        std::popcount(p.pieces[idx(Color::black)][idx(PieceType::king)]) != 1) return false;
+
+    Bitboard occupied = 0;
+    for (const auto& by_color : p.pieces) {
+        for (Bitboard bb : by_color) {
+            if ((occupied & bb) != 0) return false;
+            occupied |= bb;
+        }
+    }
+
+    // The side to move may be in check; the side that just moved may not.
+    return !in_check(p, opposite(p.side_to_move));
+}
 std::vector<Move> generate_legal_moves(Position& p) {
     auto pseudo=generate_pseudo_legal_moves(p); std::vector<Move> legal; legal.reserve(pseudo.size()); Color us=p.side_to_move;
     for(const Move& m:pseudo) { UndoState u; if(!make_move(p,m,u)) continue; bool ok=!in_check(p,us); unmake_move(p,u); if(ok) legal.push_back(m); }
