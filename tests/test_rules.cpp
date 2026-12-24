@@ -19,7 +19,7 @@ int main(){
     muse::Position parsed; check(muse::parse_fen(muse::to_fen(p),parsed),"FEN parse"); check(parsed==p,"FEN round trip");
 
     muse::Position kiwi;
-    check(muse::parse_fen("r3k2r/p1ppqpb1/bn2pnp1/2pP4/1p2P3/2N2N2/PPQBBPPP/R3K2R w KQkq - 0 1",kiwi),"Kiwipete FEN parse");
+    check(muse::parse_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",kiwi),"Kiwipete FEN parse");
     check(muse::perft(kiwi,1)==48,"Kiwipete perft 1");
     check(muse::perft(kiwi,2)==2039,"Kiwipete perft 2");
     check(muse::perft(kiwi,3)==97862,"Kiwipete perft 3");
