@@ -20,3 +20,7 @@ This repository is independent of `muse-chess-omega`. Historical research may in
 ## Build
 
 Build instructions will be added with the Phase 0 CMake scaffold.
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
