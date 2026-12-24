@@ -82,6 +82,28 @@ std::string move_name(const muse::Move& move) {
     return name;
 }
 
+std::string runtime_environment() {
+#if defined(__linux__)
+    {
+        std::ifstream marker("/run/systemd/container");
+        std::string value;
+        if (std::getline(marker, value) && !value.empty()) return value;
+    }
+
+    // Absence of a marker is not proof that this is a bare-metal host.
+    {
+        std::ifstream cgroup("/proc/1/cgroup");
+        std::string contents((std::istreambuf_iterator<char>(cgroup)),
+                             std::istreambuf_iterator<char>());
+        if (contents.find("kubepods") != std::string::npos) return "kubernetes";
+        if (contents.find("docker") != std::string::npos ||
+            contents.find("containerd") != std::string::npos) return "container";
+        if (contents.find("lxc") != std::string::npos) return "lxc";
+    }
+#endif
+    return "unknown";
+}
+
 void print_environment() {
     std::cout << "operating_system=" << operating_system() << '\n'
               << "architecture=" << architecture() << '\n'
@@ -101,7 +123,7 @@ void print_environment() {
               << "device=CPU\n"
               << "gpu_name=not_used\n"
               << "cuda_available=false\n"
-              << "runtime_environment=native_host\n";
+              << "runtime_environment=\n";
 }
 
 void print_usage(const char* executable) {
