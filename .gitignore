@@ -1,0 +1,17 @@
+/build/
+/cmake-build-*/
+/.cache/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.profraw
+*.gcda
+*.gcno
+__pycache__/
+.pytest_cache/
