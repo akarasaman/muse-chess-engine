@@ -45,9 +45,9 @@ const char* compiler() {
 }
 
 void print_usage(const char* executable) {
-    std::cout << "MUSE CHESS ENGINE Phase 0\\n"
-              << "Usage: " << executable << " --perft <depth>\\n"
-              << "Runs starting-position Perft and reports runtime throughput.\\n";
+    std::cout << "MUSE CHESS ENGINE Phase 0\n"
+              << "Usage: " << executable << " --perft <depth>\n"
+              << "Runs starting-position Perft and reports runtime throughput.\n";
 }
 }
 
@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
     const std::string_view depth_text(argv[2]);
     const auto parsed = std::from_chars(depth_text.data(), depth_text.data() + depth_text.size(), depth);
     if (parsed.ec != std::errc{} || parsed.ptr != depth_text.data() + depth_text.size() || depth < 1 || depth > 10) {
-        std::cerr << "Depth must be an integer from 1 to 10.\\n";
+        std::cerr << "Depth must be an integer from 1 to 10.\n";
         return 2;
     }
 
@@ -72,24 +72,24 @@ int main(int argc, char** argv) {
     const double seconds = std::chrono::duration<double>(stop - start).count();
     const double nps = seconds > 0.0 ? static_cast<double>(nodes) / seconds : 0.0;
 
-    std::cout << "benchmark=perft\\n"
-              << "position=starting_position\\n"
-              << "depth=" << depth << '\\n'
-              << "nodes=" << nodes << '\\n'
-              << "elapsed_seconds=" << seconds << '\\n'
-              << "nodes_per_second=" << nps << '\\n'
-              << "operating_system=" << operating_system() << '\\n'
-              << "architecture=" << architecture() << '\\n'
-              << "compiler=" << compiler() << '\\n'
+    std::cout << "benchmark=perft\n"
+              << "position=starting_position\n"
+              << "depth=" << depth << '\n'
+              << "nodes=" << nodes << '\n'
+              << "elapsed_seconds=" << seconds << '\n'
+              << "nodes_per_second=" << nps << '\n'
+              << "operating_system=" << operating_system() << '\n'
+              << "architecture=" << architecture() << '\n'
+              << "compiler=" << compiler() << '\n'
 #ifdef MUSE_BUILD_TYPE
-              << "build_type=" << MUSE_BUILD_TYPE << '\\n'
+              << "build_type=" << MUSE_BUILD_TYPE << '\n'
 #else
-              << "build_type=unknown\\n"
+              << "build_type=unknown\n"
 #endif
-              << "hardware_threads=" << std::thread::hardware_concurrency() << '\\n'
-              << "device=CPU\\n"
-              << "gpu_name=not_used\\n"
-              << "cuda_available=false\\n"
-              << "runtime_environment=host_runtime\\n";
+              << "hardware_threads=" << std::thread::hardware_concurrency() << '\n'
+              << "device=CPU\n"
+              << "gpu_name=not_used\n"
+              << "cuda_available=false\n"
+              << "runtime_environment=host_runtime\n";
     return 0;
 }
