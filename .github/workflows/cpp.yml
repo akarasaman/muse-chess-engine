@@ -19,3 +19,17 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Perft benchmark smoke test
         run: ./build/muse-engine --perft 4
+
+      - name: Search benchmark smoke test
+        run: |
+          output="$(./build/muse-engine --search 2)"
+          printf '%s\\n' "$output"
+          grep -q '^benchmark=search$' <<< "$output"
+          grep -q '^completed_depth=2$' <<< "$output"
+          grep -q '^nodes=' <<< "$output"
+          grep -q '^root_score=' <<< "$output"
+          grep -q '^best_move=' <<< "$output"
+          grep -q '^device=CPU$' <<< "$output"
+          grep -q '^gpu_name=not_used$' <<< "$output"
+          grep -q '^cuda_available=false$' <<< "$output"
+          grep -q '^runtime_environment=native_host$' <<< "$output"
