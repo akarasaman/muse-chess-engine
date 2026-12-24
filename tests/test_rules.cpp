@@ -17,6 +17,13 @@ int main(){
     muse::unmake_move(p,u); check(p==original,"make/unmake restores full state");
     check(muse::to_fen(p)=="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","starting FEN serialization");
     muse::Position parsed; check(muse::parse_fen(muse::to_fen(p),parsed),"FEN parse"); check(parsed==p,"FEN round trip");
+    muse::Position malformed;
+    check(!muse::parse_fen("4k3/8/8/8/8/8/8/4K3 w KK - 0 1",malformed),"duplicate castling flags rejected");
+    check(!muse::parse_fen("4k3/8/8/8/8/8/8/P3K3 w - - 0 1",malformed),"pawn on first rank rejected");
+    check(!muse::parse_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1 extra",malformed),"extra FEN fields rejected");
+    check(!muse::parse_fen("4k3/8/8/8/8/8/8/4K3 w K - 0 1",malformed),"castling right without rook rejected");
+    check(!muse::parse_fen("4k3/8/8/8/8/8/8/4K3 w - d5 0 1",malformed),"en-passant target on wrong rank rejected");
+    check(!muse::parse_fen("8/8/8/8/8/8/4k3/4K3 w - - 0 1",malformed),"adjacent kings rejected");
 
     muse::Position kiwi;
     check(muse::parse_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",kiwi),"Kiwipete FEN parse");
