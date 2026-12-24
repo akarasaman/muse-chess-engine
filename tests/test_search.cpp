@@ -48,7 +48,7 @@ int main() {
     check(stale_result.score == 0, "stalemate is a draw");
 
     muse::Position horizon_mate;
-    check(muse::parse_fen("7k/6Q1/5K2/8/8/8/8/8 w - - 0 1", horizon_mate), "mate-in-one FEN parses");
+    check(muse::parse_fen("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", horizon_mate), "mate-in-one FEN parses");
     const auto mate_in_one = muse::search(horizon_mate, zero, {.max_depth=1});
     check(mate_in_one.best_move.has_value(), "mate-in-one position returns a move");
     check(mate_in_one.score >= muse::mate_score - 2, "terminal child is detected at depth horizon");
