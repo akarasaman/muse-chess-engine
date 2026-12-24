@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 
 namespace muse {
@@ -12,6 +13,8 @@ namespace muse {
 inline constexpr Score mate_score = 29000;
 inline constexpr Score search_infinity = 32000;
 inline constexpr int max_search_ply = 128;
+
+static_assert(max_static_evaluation_score < mate_score - (max_search_ply - 1));
 
 enum class SearchStopReason {
     completed,
@@ -25,6 +28,8 @@ struct SearchLimits {
     int max_depth{8};
     std::uint64_t node_limit{0}; // zero means unlimited
     std::chrono::milliseconds time_limit{0}; // zero means unlimited
+    // Optional deterministic clock source for tests; empty uses steady_clock::now().
+    std::function<std::chrono::steady_clock::time_point()> clock_now{};
 };
 
 struct SearchResult {
