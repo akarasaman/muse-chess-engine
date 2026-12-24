@@ -1,6 +1,7 @@
 #include "muse/evaluation.hpp"
 
 #include <array>
+#include <bit>
 
 namespace muse {
 
