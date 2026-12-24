@@ -2,21 +2,30 @@
 
 #include <chrono>
 #include <cstdlib>
-#include <optional>
 #include <iostream>
-#include <limits>
+#include <optional>
+#include <stdexcept>
 
 namespace {
 void check(bool condition, const char* message) {
     if (!condition) {
-        std::cerr << "FAIL: " << message << '\\n';
+        std::cerr << "FAIL: " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
+
 class ZeroEvaluator final : public muse::Evaluator {
 public:
     muse::Score evaluate(const muse::Position&) const override { return 0; }
 };
+
+class OutOfRangeEvaluator final : public muse::Evaluator {
+public:
+    muse::Score evaluate(const muse::Position&) const override {
+        return muse::max_static_evaluation_score + 1;
+    }
+};
+
 muse::Score reference_negamax(muse::Position& position, const muse::Evaluator& evaluator,
                               int depth, int ply = 0) {
     const auto moves = muse::generate_legal_moves(position);
@@ -45,6 +54,7 @@ int main() {
     check(result.completed_depth == 3, "iterative deepening completes requested depth");
     check(result.score == 0, "zero evaluator returns zero score");
     check(start == original, "search restores the exact root position");
+
     auto repeated_position = muse::starting_position();
     const auto repeated = muse::search(repeated_position, zero, {.max_depth=3});
     check(repeated.best_move == result.best_move && repeated.score == result.score &&
@@ -90,6 +100,38 @@ int main() {
     check(mate_in_one.score == muse::mate_score - 1,
           "mate at the first child receives the correct ply-adjusted score");
 
+    // This legal KQK position has no mate in one, but Qd4+ forces Ka2 and then Qb2#.
+    muse::Position mate_in_two_position;
+    check(muse::parse_fen("8/8/8/8/8/8/8/k1KQ4 w - - 0 1", mate_in_two_position),
+          "mate-in-two FEN parses");
+    const auto mate_in_two = muse::search(mate_in_two_position, zero, {.max_depth=3});
+    check(mate_in_two.score == muse::mate_score - 3,
+          "mate in two is scored below mate in one by two plies");
+    check(mate_in_two.score < mate_in_one.score,
+          "search prefers the shorter forced mate");
+
+    // From the checked position after Qd4+, Black has only Ka2 before Qb2#.
+    muse::Position forced_loss;
+    check(muse::parse_fen("8/8/8/8/3Q4/8/8/k1K5 b - - 0 1", forced_loss),
+          "forced-loss FEN parses");
+    const auto delayed_loss = muse::search(forced_loss, zero, {.max_depth=2});
+    check(delayed_loss.score == -muse::mate_score + 2,
+          "a forced loss is scored by the actual mate distance");
+
+    // Scores that overlap the mate range are rejected rather than corrupting mate ordering.
+    OutOfRangeEvaluator invalid_evaluator;
+    auto invalid_position = muse::starting_position();
+    const auto invalid_original = invalid_position;
+    bool rejected_score = false;
+    try {
+        (void)muse::search(invalid_position, invalid_evaluator, {.max_depth=1});
+    } catch (const std::out_of_range&) {
+        rejected_score = true;
+    }
+    check(rejected_score, "out-of-range static evaluation is rejected");
+    check(invalid_position == invalid_original,
+          "invalid evaluator score does not alter the root position");
+
     // Alpha-Beta must preserve the unpruned full-window root score and stable first-best move.
     muse::MaterialEvaluator material;
     muse::Position comparison_position;
@@ -118,7 +160,27 @@ int main() {
     check(alpha_beta.score == reference_best, "Alpha-Beta score matches unpruned reference");
     check(alpha_beta.best_move == reference_move, "Alpha-Beta move matches deterministic reference");
 
-    // A short real-clock limit must return promptly and preserve a legal move.
+    // Clock injection makes expiry at root setup deterministic and independent of host speed.
+    int fake_clock_calls = 0;
+    const auto fake_now = [&fake_clock_calls] {
+        ++fake_clock_calls;
+        return std::chrono::steady_clock::time_point{} +
+               std::chrono::milliseconds{10 * fake_clock_calls};
+    };
+    auto fake_clock_position = muse::starting_position();
+    const auto fake_clock_original = fake_clock_position;
+    const auto fake_timed = muse::search(
+        fake_clock_position, zero,
+        {.max_depth=4, .time_limit=std::chrono::milliseconds{1}, .clock_now=fake_now});
+    check(fake_timed.stop_reason == muse::SearchStopReason::time_limit,
+          "injected clock deterministically triggers the deadline");
+    check(fake_timed.completed_depth == 0 && fake_timed.best_move.has_value(),
+          "root deadline keeps a legal fallback without publishing a depth");
+    check(fake_timed.nodes == 1, "root deadline is checked before entering the search tree");
+    check(fake_clock_position == fake_clock_original,
+          "root deadline preserves the exact position");
+
+    // A real-clock smoke test complements the deterministic clock test.
     auto timed_position = muse::starting_position();
     const auto timed = muse::search(timed_position, zero,
                                     {.max_depth=40, .time_limit=std::chrono::milliseconds{1}});
@@ -129,6 +191,6 @@ int main() {
     check(timed_position == muse::starting_position(),
           "real-clock interruption restores the exact root position");
 
-    std::cout << "Search tests passed\\n";
+    std::cout << "Search tests passed\n";
     return EXIT_SUCCESS;
 }
