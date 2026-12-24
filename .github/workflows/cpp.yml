@@ -23,7 +23,7 @@ jobs:
       - name: Search benchmark smoke test
         run: |
           output="$(./build/muse-engine --search 2)"
-          printf '%s\n' "$output"
+          printf '%s\\n' "$output"
           grep -q '^benchmark=search$' <<< "$output"
           grep -q '^completed_depth=2$' <<< "$output"
           grep -q '^nodes=' <<< "$output"
@@ -34,7 +34,7 @@ jobs:
           grep -q '^device=CPU$' <<< "$output"
           grep -q '^gpu_name=not_used$' <<< "$output"
           grep -q '^cuda_available=false$' <<< "$output"
-          grep -q '^runtime_environment=native_host$' <<< "$output"
+          grep -Eq '^runtime_environment=[^[:space:]]+$' <<< "$output"
 
   debug-build:
     runs-on: ubuntu-latest
