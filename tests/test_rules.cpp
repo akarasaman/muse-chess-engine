@@ -41,15 +41,13 @@ int main(){
 
     // An en-passant target without the capturable pawn must not create a move.
     muse::Position invalid_ep;
-    check(muse::parse_fen("4k3/8/8/4P3/8/8/8/4K3 w - d6 0 1",invalid_ep),"empty-victim en-passant FEN parses");
-    auto invalid_ep_moves=muse::generate_legal_moves(invalid_ep);
-    check(std::none_of(invalid_ep_moves.begin(),invalid_ep_moves.end(),[](const muse::Move& m){return m.is_en_passant;}),"en-passant requires the opposing pawn");
+    check(!muse::parse_fen("4k3/8/8/4P3/8/8/8/4K3 w - d6 0 1",invalid_ep),"FEN rejects an en-passant target without the opposing pawn");
 
     // A generated move must never capture the opposing king, even for malformed positions.
     muse::Position adjacent_kings;
-    check(muse::parse_fen("8/8/8/8/8/8/4k3/4K3 w - - 0 1",adjacent_kings),"adjacent-kings FEN parses for defensive move-generation test");
+    check(muse::parse_fen("k7/8/8/8/8/8/8/R3K3 w - - 0 1",adjacent_kings),"king-capture defensive FEN parses");
     auto king_moves=muse::generate_pseudo_legal_moves(adjacent_kings);
-    check(std::none_of(king_moves.begin(),king_moves.end(),[](const muse::Move& m){return m.to==12;}),"king capture is never generated");
+    check(std::none_of(king_moves.begin(),king_moves.end(),[](const muse::Move& m){return m.from==0 && m.to==56;}),"rook never generates a king capture");
 
     // Deterministic random legal play followed by full unwind must restore every state field.
     muse::Position random_position=muse::starting_position();
