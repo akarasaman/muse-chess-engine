@@ -17,3 +17,5 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Perft benchmark smoke test
+        run: ./build/muse-engine --perft 4
