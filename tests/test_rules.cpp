@@ -38,5 +38,35 @@ int main(){
     check(muse::parse_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",castle),"castling FEN");
     auto cm=muse::generate_legal_moves(castle);
     check(std::count_if(cm.begin(),cm.end(),[](const muse::Move& m){return m.is_castling;})==2,"both white castling moves generated");
-    std::cout<<"Rules and perft tests passed\n";
+
+    // An en-passant target without the capturable pawn must not create a move.
+    muse::Position invalid_ep;
+    check(muse::parse_fen("4k3/8/8/4P3/8/8/8/4K3 w - d6 0 1",invalid_ep),"empty-victim en-passant FEN parses");
+    auto invalid_ep_moves=muse::generate_legal_moves(invalid_ep);
+    check(std::none_of(invalid_ep_moves.begin(),invalid_ep_moves.end(),[](const muse::Move& m){return m.is_en_passant;}),"en-passant requires the opposing pawn");
+
+    // A generated move must never capture the opposing king, even for malformed positions.
+    muse::Position adjacent_kings;
+    check(muse::parse_fen("8/8/8/8/8/8/4k3/4K3 w - - 0 1",adjacent_kings),"adjacent-kings FEN parses for defensive move-generation test");
+    auto king_moves=muse::generate_pseudo_legal_moves(adjacent_kings);
+    check(std::none_of(king_moves.begin(),king_moves.end(),[](const muse::Move& m){return m.to==12;}),"king capture is never generated");
+
+    // Deterministic random legal play followed by full unwind must restore every state field.
+    muse::Position random_position=muse::starting_position();
+    const muse::Position random_start=random_position;
+    std::vector<muse::UndoState> history;
+    std::uint64_t rng=0x9E3779B97F4A7C15ULL;
+    for(int ply=0;ply<400;++ply) {
+        auto legal=muse::generate_legal_moves(random_position);
+        if(legal.empty()) break;
+        rng^=rng<<7; rng^=rng>>9; rng^=rng<<8;
+        const auto& selected=legal[static_cast<std::size_t>(rng%legal.size())];
+        muse::UndoState state;
+        check(muse::make_move(random_position,selected,state),"random legal move applies");
+        history.push_back(state);
+    }
+    for(auto it=history.rbegin();it!=history.rend();++it) muse::unmake_move(random_position,*it);
+    check(random_position==random_start,"400-ply random make/unmake restores exact position");
+
+    std::cout<<"Rules and perft tests passed\\n";
 }
