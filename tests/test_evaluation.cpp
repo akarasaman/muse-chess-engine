@@ -109,15 +109,15 @@ void pawn_score_tests() {
 
     const auto passer = fen("7k/8/8/4P3/8/8/8/7K w - - 0 1");
     const auto breakdown = evaluate_breakdown(passer);
-    check(breakdown.pawn_structure == 12,
-          "e5 passer score is 6 cp plus 3 ranks at 2 cp each");
+    check(breakdown.pawn_structure == 4,
+          "e5 passer gains 6 cp plus 3 ranks at 2 cp each, offset by 8 cp isolation penalty");
 
     MaterialPawnEvaluator combined;
-    check(combined.evaluate(passer) == 912,
-          "combined evaluator adds pawn score to material");
+    check(combined.evaluate(passer) == 904,
+          "combined evaluator adds the net pawn score, including isolation penalty, to material");
     auto black_to_move = passer;
     black_to_move.side_to_move = Color::black;
-    check(combined.evaluate(black_to_move) == -912,
+    check(combined.evaluate(black_to_move) == -904,
           "combined evaluator flips once for side to move");
 
     MaterialEvaluator baseline;
