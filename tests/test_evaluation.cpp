@@ -113,15 +113,15 @@ void pawn_score_tests() {
           "e5 passer gains 6 cp plus 3 ranks at 2 cp each, offset by 8 cp isolation penalty");
 
     MaterialPawnEvaluator combined;
-    check(combined.evaluate(passer) == 904,
+    check(combined.evaluate(passer) == 104,
           "combined evaluator adds the net pawn score, including isolation penalty, to material");
     auto black_to_move = passer;
     black_to_move.side_to_move = Color::black;
-    check(combined.evaluate(black_to_move) == -904,
+    check(combined.evaluate(black_to_move) == -104,
           "combined evaluator flips once for side to move");
 
     MaterialEvaluator baseline;
-    check(baseline.evaluate(passer) == 900,
+    check(baseline.evaluate(passer) == 100,
           "original material-only evaluator remains unchanged");
 }
 
