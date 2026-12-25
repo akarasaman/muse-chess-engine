@@ -203,6 +203,15 @@ int main() {
          .repetition_history=third_occurrence_history});
     check(third_occurrence.score == 0,
           "third occurrence formed by root history plus search path is a draw");
+    const auto forced_third_occurrence = muse::search(
+        repetition_root, negative,
+        {.max_depth=1,
+         .history_aware_repetition=true,
+         .repetition_history=third_occurrence_history,
+         .forced_root_move=repetition_root_moves.front()});
+    check(forced_third_occurrence.best_move == repetition_root_moves.front() &&
+              forced_third_occurrence.score == 0,
+          "forced candidate search preserves history-aware draw and root perspective");
 
     auto invalid_history_position = muse::starting_position();
     invalid_history_position.side_to_move = muse::Color::black;
