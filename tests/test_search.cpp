@@ -320,6 +320,35 @@ int main() {
     check(timed_position == muse::starting_position(),
           "real-clock interruption restores the exact root position");
 
+    // Diagnostic forced-root mode evaluates exactly one legal candidate and keeps
+    // the returned score in the original root side-to-move perspective.
+    auto forced_position = muse::starting_position();
+    const auto forced_original = forced_position;
+    const auto forced_moves = muse::generate_legal_moves(forced_position);
+    const auto forced = muse::search(
+        forced_position, zero,
+        {.max_depth=2, .forced_root_move=forced_moves.front()});
+    check(forced.best_move == forced_moves.front(),
+          "forced-root search returns the requested legal candidate");
+    check(forced.completed_depth == 2 && forced.stop_reason == muse::SearchStopReason::depth_limit,
+          "forced-root search completes the requested fixed depth");
+    check(forced_position == forced_original,
+          "forced-root candidate search restores the root position");
+
+    auto illegal_forced_position = muse::starting_position();
+    muse::Move illegal_move{};
+    illegal_move.from = 0;
+    illegal_move.to = 63;
+    bool illegal_forced_rejected = false;
+    try {
+        (void)muse::search(illegal_forced_position, zero,
+                           {.max_depth=1, .forced_root_move=illegal_move});
+    } catch (const std::invalid_argument&) {
+        illegal_forced_rejected = true;
+    }
+    check(illegal_forced_rejected,
+          "forced-root search rejects a move that is not legal at the root");
+
     std::cout << "Search tests passed\n";
     return EXIT_SUCCESS;
 }
