@@ -109,34 +109,39 @@ std::string runtime_environment() {
 
 void append_audit_metadata(const muse::MatchConfig& config,
                            double games_per_minute) {
-    if (config.audit_jsonl_path.empty()) return;
-    std::ofstream output(config.audit_jsonl_path, std::ios::out | std::ios::app);
-    if (!output) throw std::runtime_error("Unable to append audit run metadata");
-    output << "{\"event\":\"run_metadata\""
-           << ",\"operating_system\":\"" << operating_system() << "\""
-           << ",\"architecture\":\"" << architecture() << "\""
-           << ",\"compiler\":\"" << compiler() << "\""
-           << ",\"cpu_model\":\"" << cpu_model() << "\""
+    const auto append = [&](const std::string& path, const char* event_name) {
+        if (path.empty()) return;
+        std::ofstream output(path, std::ios::out | std::ios::app);
+        if (!output) throw std::runtime_error("Unable to append audit run metadata");
+        output << "{\\"event\\":\\"" << event_name << "\\""
+               << ",\\"operating_system\\":\\"" << operating_system() << "\\""
+               << ",\\"architecture\\":\\"" << architecture() << "\\""
+               << ",\\"compiler\\":\\"" << compiler() << "\\""
+               << ",\\"cpu_model\\":\\"" << cpu_model() << "\\""
 #ifdef MUSE_BUILD_TYPE
-           << ",\"build_type\":\"" << MUSE_BUILD_TYPE << "\""
+               << ",\\"build_type\\":\\"" << MUSE_BUILD_TYPE << "\\""
 #else
-           << ",\"build_type\":\"unknown\""
+               << ",\\"build_type\\":\\"unknown\\""
 #endif
 #ifdef MUSE_GIT_COMMIT
-           << ",\"commit\":\"" << MUSE_GIT_COMMIT << "\""
+               << ",\\"commit\\":\\"" << MUSE_GIT_COMMIT << "\\""
 #else
-           << ",\"commit\":\"unknown\""
+               << ",\\"commit\\":\\"unknown\\""
 #endif
-           << ",\"hardware_threads\":" << std::thread::hardware_concurrency()
-           << ",\"device\":\"CPU\""
-           << ",\"gpu_name\":\"not_used\""
-           << ",\"cuda_available\":false"
-           << ",\"runtime_environment\":\"" << runtime_environment() << "\""
-           << ",\"search_mode\":\"" << (config.history_aware_search ? "history_aware" : "baseline") << "\""
-           << ",\"games_per_minute\":" << games_per_minute
-           << "}\n";
-    output.flush();
-    if (!output) throw std::runtime_error("Failed writing audit run metadata");
+               << ",\\"hardware_threads\\":" << std::thread::hardware_concurrency()
+               << ",\\"device\\":\\"CPU\\""
+               << ",\\"gpu_name\\":\\"not_used\\""
+               << ",\\"cuda_available\\":false"
+               << ",\\"runtime_environment\\":\\"" << runtime_environment() << "\\""
+               << ",\\"search_mode\\":\\""
+               << (config.history_aware_search ? "history_aware" : "baseline") << "\\""
+               << ",\\"games_per_minute_including_diagnostics\\":" << games_per_minute
+               << "}\\n";
+        output.flush();
+        if (!output) throw std::runtime_error("Failed writing audit run metadata");
+    };
+    append(config.audit_jsonl_path, "run_metadata");
+    append(config.candidate_audit_jsonl_path, "candidate_run_metadata");
 }
 
 void print_environment() {
