@@ -10,6 +10,7 @@ option(MUSE_ENABLE_WARNINGS "Enable strict compiler warnings" ON)
 add_library(muse_engine
     src/position.cpp
     src/rules.cpp
+    src/attacks.cpp
     src/evaluation.cpp
     src/search.cpp
 )
@@ -52,3 +53,7 @@ add_test(NAME muse-search-tests COMMAND muse-search-tests)
 add_executable(muse-rules-tests tests/test_rules.cpp)
 target_link_libraries(muse-rules-tests PRIVATE muse_engine)
 add_test(NAME muse-rules-tests COMMAND muse-rules-tests)
+
+add_executable(muse-attacks-tests tests/test_attacks.cpp)
+target_link_libraries(muse-attacks-tests PRIVATE muse_engine)
+add_test(NAME muse-attacks-tests COMMAND muse-attacks-tests)
