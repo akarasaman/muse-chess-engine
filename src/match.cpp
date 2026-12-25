@@ -131,7 +131,7 @@ std::vector<MatchPosition> default_match_suite() {
         {"opening_start", "opening", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},
         {"opening_ruy", "opening", "r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 w - - 0 8"},
         {"opening_qgd", "opening", "rnbqkb1r/ppp2ppp/2n1pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 4 4"},
-        {"opening_sicilian", "opening", "rnbqkb1r/1p2pppp/p2p1n2/2p5/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 1 6"},
+        {"opening_sicilian", "opening", "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 1 6"},
 
         {"middlegame_01", "middlegame", "r2q1rk1/pp2bppp/2n1bn2/2ppp3/2P1P3/2NP1N2/PP1B1PPP/R1BQ1RK1 w - - 0 10"},
         {"middlegame_02", "middlegame", "r1b2rk1/ppq1bppp/2n1pn2/2pp4/3P4/2P1PN2/PP1NBPPP/R1BQ1RK1 w - - 0 10"},
