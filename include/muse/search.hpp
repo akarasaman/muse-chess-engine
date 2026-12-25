@@ -50,6 +50,8 @@ struct SearchLimits {
     // Experimental: count exact repetition identities across the game history and search path.
     // When enabled, history must contain the root position as its final element.
     bool history_aware_repetition{false};
+    // Experimental: extend nominal depth-zero nodes with capture/promotion quiescence.
+    bool quiescence_search{false};
     std::vector<Position> repetition_history{};
     // Diagnostic-only: restrict root search to this legal move; recursive search is unchanged.
     std::optional<Move> forced_root_move{};
