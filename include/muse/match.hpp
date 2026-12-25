@@ -18,6 +18,8 @@ struct MatchConfig {
     // Empty disables auditing and preserves the existing command output.
     // Non-empty paths are opened in append mode and receive JSON Lines records.
     std::string audit_jsonl_path;
+    // Opt-in Phase 2E-B search mode; default preserves the baseline.
+    bool history_aware_search{false};
 };
 
 struct MatchPosition {

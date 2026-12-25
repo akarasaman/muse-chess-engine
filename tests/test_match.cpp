@@ -165,6 +165,24 @@ int main() {
           "non-repeating game does not emit a false cycle");
     check(audit_text.find("\"event\":\"game_end\"") != std::string::npos,
           "audit emits a game-end adjudication record");
+    MatchConfig history_aware_config{
+        .pairs = 1,
+        .node_limit_per_move = 1,
+        .max_plies = 2,
+        .audit_jsonl_path = audit_path.string(),
+        .history_aware_search = true
+    };
+    const MatchSummary history_aware_smoke =
+        run_paired_match(history_aware_config, audit_suite);
+    check(history_aware_smoke.games.size() == 2,
+          "history-aware match mode preserves paired game count");
+    std::ifstream history_aware_input(audit_path);
+    const std::string history_aware_text(
+        (std::istreambuf_iterator<char>(history_aware_input)),
+        std::istreambuf_iterator<char>());
+    check(history_aware_text.find("\"search_mode\":\"history_aware\"") !=
+              std::string::npos,
+          "audit identifies history-aware search mode");
     std::filesystem::remove(audit_path);
 
     bool rejected = false;
