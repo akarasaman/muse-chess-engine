@@ -20,6 +20,8 @@ struct MatchConfig {
     std::string audit_jsonl_path;
     // Separate opt-in diagnostics; requires history-aware search and never feeds back into move choice.
     std::string candidate_audit_jsonl_path;
+    // Opt-in root alpha-beta bound trace for selected third-occurrence roots.
+    std::string root_candidate_audit_jsonl_path;
     // Opt-in Phase 2E-B search mode; default preserves the baseline.
     bool history_aware_search{false};
 };
