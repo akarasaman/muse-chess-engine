@@ -43,4 +43,10 @@ public:
     [[nodiscard]] Score evaluate(const Position& position) const override;
 };
 
+// Experimental combined evaluator. MaterialEvaluator remains the unchanged baseline.
+class MaterialPawnEvaluator final : public Evaluator {
+public:
+    [[nodiscard]] Score evaluate(const Position& position) const override;
+};
+
 } // namespace muse

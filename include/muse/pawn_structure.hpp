@@ -25,4 +25,8 @@ struct PawnStructureFeatures {
 [[nodiscard]] PawnStructureFeatures
 extract_pawn_structure_features(const Position& position) noexcept;
 
+// Initial linear hypothesis in centipawns. White-positive.
+[[nodiscard]] int pawn_structure_score_white(
+    const PawnStructureFeatures& features) noexcept;
+
 } // namespace muse

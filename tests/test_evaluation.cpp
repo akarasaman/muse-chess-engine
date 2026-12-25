@@ -1,4 +1,5 @@
 #include "muse/evaluation.hpp"
+#include "muse/pawn_structure.hpp"
 #include "muse/rules.hpp"
 
 #include <cstdlib>
@@ -68,11 +69,67 @@ void phase_tests() {
           "game phase is independent of side to move");
 }
 
+void pawn_score_tests() {
+    PawnStructureFeatures features{};
+    features.isolated_pawns[0] = 1;
+    check(pawn_structure_score_white(features) == -8,
+          "one White isolated pawn is penalized by 8 cp");
+
+    features = {};
+    features.doubled_pawns[0] = 1;
+    check(pawn_structure_score_white(features) == -6,
+          "one excess White doubled pawn is penalized by 6 cp");
+
+    features = {};
+    features.passed_pawns[0] = 1;
+    check(pawn_structure_score_white(features) == 6,
+          "one White passed pawn receives 6 cp");
+
+    features = {};
+    features.passed_pawn_advance[0] = 3;
+    check(pawn_structure_score_white(features) == 6,
+          "three ranks of passed-pawn advancement receive 6 cp");
+
+    features = {};
+    features.supported_pawns[0] = 1;
+    check(pawn_structure_score_white(features) == 2,
+          "one supported White pawn receives 2 cp");
+
+    features = {};
+    features.isolated_pawns[0] = 2;
+    features.isolated_pawns[1] = 1;
+    check(pawn_structure_score_white(features) == -8,
+          "feature scoring uses White-minus-Black differences");
+
+    features = {};
+    features.passed_pawns[0] = 1;
+    check(pawn_structure_score_white(features) ==
+          -pawn_structure_score_white(PawnStructureFeatures{{}, {}, {0, 1}, {}, {}}),
+          "passed-pawn score changes sign under color swap");
+
+    const auto passer = fen("7k/8/8/4P3/8/8/8/7K w - - 0 1");
+    const auto breakdown = evaluate_breakdown(passer);
+    check(breakdown.pawn_structure == 12,
+          "e5 passer score is 6 cp plus 3 ranks at 2 cp each");
+
+    MaterialPawnEvaluator combined;
+    check(combined.evaluate(passer) == 912,
+          "combined evaluator adds pawn score to material");
+    auto black_to_move = passer;
+    black_to_move.side_to_move = Color::black;
+    check(combined.evaluate(black_to_move) == -912,
+          "combined evaluator flips once for side to move");
+
+    MaterialEvaluator baseline;
+    check(baseline.evaluate(passer) == 900,
+          "original material-only evaluator remains unchanged");
+}
+
 void breakdown_tests() {
     const auto start = starting_position();
     const auto breakdown = evaluate_breakdown(start);
     check(breakdown.material == 0, "initial material term is zero");
-    check(breakdown.pawn_structure == 0, "unimplemented pawn term is explicitly zero");
+    check(breakdown.pawn_structure == 0, "initial pawn term is zero");
     check(breakdown.piece_activity == 0, "unimplemented activity term is explicitly zero");
     check(breakdown.king_safety == 0, "unimplemented king term is explicitly zero");
     check(breakdown.total_white() == 0, "initial total is zero");
@@ -83,6 +140,7 @@ void breakdown_tests() {
 int main() {
     material_tests();
     phase_tests();
+    pawn_score_tests();
     breakdown_tests();
     std::cout << "Evaluation foundation tests passed\n";
     return EXIT_SUCCESS;
