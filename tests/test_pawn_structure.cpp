@@ -51,13 +51,13 @@ void passed_pawn_tests() {
         fen("7k/8/8/4P3/2p5/8/8/7K w - - 0 1"));
     check(passed.passed_pawns[0] == 1,
           "enemy pawn behind the passer does not prevent a passer");
-    check(passed.passed_pawn_advance[0] == 4,
-          "white e5 passer has advanced four ranks from its home rank");
+    check(passed.passed_pawn_advance[0] == 3,
+          "white e5 passer has advanced three ranks from its home rank");
 
     const auto advanced = extract_pawn_structure_features(
         fen("7k/8/8/4P3/8/8/8/7K w - - 0 1"));
     check(advanced.passed_pawns[0] == 1 &&
-          advanced.passed_pawn_advance[0] == 4,
+          advanced.passed_pawn_advance[0] == 3,
           "e5 passer advancement is measured consistently");
 }
 
@@ -82,7 +82,7 @@ void color_symmetry_tests() {
     const auto white = extract_pawn_structure_features(
         fen("7k/8/8/4P3/3P4/8/8/7K w - - 0 1"));
     const auto black = extract_pawn_structure_features(
-        fen("7k/8/8/8/3p4/4p3/8/7K b - - 0 1"));
+        fen("7k/8/8/3p4/4p3/8/8/7K b - - 0 1"));
 
     check(white.isolated_pawns[0] == black.isolated_pawns[1],
           "isolated-pawn detection is color symmetric");
