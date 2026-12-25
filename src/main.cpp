@@ -109,34 +109,39 @@ std::string runtime_environment() {
 
 void append_audit_metadata(const muse::MatchConfig& config,
                            double games_per_minute) {
-    if (config.audit_jsonl_path.empty()) return;
-    std::ofstream output(config.audit_jsonl_path, std::ios::out | std::ios::app);
-    if (!output) throw std::runtime_error("Unable to append audit run metadata");
-    output << "{\"event\":\"run_metadata\""
-           << ",\"operating_system\":\"" << operating_system() << "\""
-           << ",\"architecture\":\"" << architecture() << "\""
-           << ",\"compiler\":\"" << compiler() << "\""
-           << ",\"cpu_model\":\"" << cpu_model() << "\""
+    const auto append = [&](const std::string& path, const char* event_name) {
+        if (path.empty()) return;
+        std::ofstream output(path, std::ios::out | std::ios::app);
+        if (!output) throw std::runtime_error("Unable to append audit run metadata");
+        output << "{\"event\":\"" << event_name << "\""
+               << ",\"operating_system\":\"" << operating_system() << "\""
+               << ",\"architecture\":\"" << architecture() << "\""
+               << ",\"compiler\":\"" << compiler() << "\""
+               << ",\"cpu_model\":\"" << cpu_model() << "\""
 #ifdef MUSE_BUILD_TYPE
-           << ",\"build_type\":\"" << MUSE_BUILD_TYPE << "\""
+               << ",\"build_type\":\"" << MUSE_BUILD_TYPE << "\""
 #else
-           << ",\"build_type\":\"unknown\""
+               << ",\"build_type\":\"unknown\""
 #endif
 #ifdef MUSE_GIT_COMMIT
-           << ",\"commit\":\"" << MUSE_GIT_COMMIT << "\""
+               << ",\"commit\":\"" << MUSE_GIT_COMMIT << "\""
 #else
-           << ",\"commit\":\"unknown\""
+               << ",\"commit\":\"unknown\""
 #endif
-           << ",\"hardware_threads\":" << std::thread::hardware_concurrency()
-           << ",\"device\":\"CPU\""
-           << ",\"gpu_name\":\"not_used\""
-           << ",\"cuda_available\":false"
-           << ",\"runtime_environment\":\"" << runtime_environment() << "\""
-           << ",\"search_mode\":\"" << (config.history_aware_search ? "history_aware" : "baseline") << "\""
-           << ",\"games_per_minute\":" << games_per_minute
-           << "}\n";
-    output.flush();
-    if (!output) throw std::runtime_error("Failed writing audit run metadata");
+               << ",\"hardware_threads\":" << std::thread::hardware_concurrency()
+               << ",\"device\":\"CPU\""
+               << ",\"gpu_name\":\"not_used\""
+               << ",\"cuda_available\":false"
+               << ",\"runtime_environment\":\"" << runtime_environment() << "\""
+               << ",\"search_mode\":\""
+               << (config.history_aware_search ? "history_aware" : "baseline") << "\""
+               << ",\"games_per_minute_including_diagnostics\":" << games_per_minute
+               << "}\n";
+        output.flush();
+        if (!output) throw std::runtime_error("Failed writing audit run metadata");
+    };
+    append(config.audit_jsonl_path, "run_metadata");
+    append(config.candidate_audit_jsonl_path, "candidate_run_metadata");
 }
 
 void print_environment() {
@@ -167,7 +172,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--history-aware-search]\n";
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--history-aware-search]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -201,6 +206,15 @@ bool parse_match_options(int argc, char** argv, int first,
             config.audit_jsonl_path = argv[index + 1];
             if (config.audit_jsonl_path.empty()) {
                 std::cerr << "Audit JSONL path must not be empty.\n";
+                return false;
+            }
+            index += 2;
+            continue;
+        }
+        if (option == "--candidate-audit-jsonl" && allow_audit) {
+            config.candidate_audit_jsonl_path = argv[index + 1];
+            if (config.candidate_audit_jsonl_path.empty()) {
+                std::cerr << "Candidate audit JSONL path must not be empty.\n";
                 return false;
             }
             index += 2;
@@ -250,11 +264,17 @@ int run_match(const muse::MatchConfig& config,
               << "nodes_per_move=" << config.node_limit_per_move << '\n'
               << "max_plies=" << config.max_plies << '\n'
               << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
+              << "candidate_audit_enabled=" << (!config.candidate_audit_jsonl_path.empty() ? "true" : "false") << '\n'
               << "evaluator_a=material\n"
               << "evaluator_b=material-pawn\n";
     if (!config.audit_jsonl_path.empty()) {
-        std::cout << "audit_jsonl_path=" << config.audit_jsonl_path << '\n'
-                  << "games_per_minute=" << games_per_minute << '\n';
+        std::cout << "audit_jsonl_path=" << config.audit_jsonl_path << '\n';
+    }
+    if (!config.candidate_audit_jsonl_path.empty()) {
+        std::cout << "candidate_audit_jsonl_path=" << config.candidate_audit_jsonl_path << '\n';
+    }
+    if (!config.audit_jsonl_path.empty() || !config.candidate_audit_jsonl_path.empty()) {
+        std::cout << "games_per_minute_including_diagnostics=" << games_per_minute << '\n';
     }
     for (std::size_t index = 0; index < summary.games.size(); ++index) {
         const auto& game = summary.games[index];

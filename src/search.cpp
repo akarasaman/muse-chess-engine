@@ -164,6 +164,20 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
 
     context.nodes = 1; // Count the root position as a searched node.
     auto root_moves = generate_legal_moves(position);
+    if (limits.forced_root_move) {
+        const Move requested = *limits.forced_root_move;
+        const auto found = std::find_if(root_moves.begin(), root_moves.end(),
+            [&requested](const Move& candidate) {
+                return candidate.from == requested.from && candidate.to == requested.to &&
+                       candidate.is_promotion == requested.is_promotion &&
+                       candidate.promotion == requested.promotion;
+            });
+        if (found == root_moves.end()) {
+            throw std::invalid_argument("Forced root move is not legal in the root position");
+        }
+        const Move selected = *found;
+        root_moves.assign(1, selected);
+    }
     if (root_moves.empty()) {
         result.terminal = true;
         result.score = in_check(position, position.side_to_move) ? -mate_score : 0;

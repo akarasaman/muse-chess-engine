@@ -203,6 +203,15 @@ int main() {
          .repetition_history=third_occurrence_history});
     check(third_occurrence.score == 0,
           "third occurrence formed by root history plus search path is a draw");
+    const auto forced_third_occurrence = muse::search(
+        repetition_root, negative,
+        {.max_depth=1,
+         .history_aware_repetition=true,
+         .repetition_history=third_occurrence_history,
+         .forced_root_move=repetition_root_moves.front()});
+    check(forced_third_occurrence.best_move == repetition_root_moves.front() &&
+              forced_third_occurrence.score == 0,
+          "forced candidate search preserves history-aware draw and root perspective");
 
     auto invalid_history_position = muse::starting_position();
     invalid_history_position.side_to_move = muse::Color::black;
@@ -319,6 +328,35 @@ int main() {
     check(timed.elapsed < std::chrono::milliseconds{500}, "timed search has bounded elapsed time");
     check(timed_position == muse::starting_position(),
           "real-clock interruption restores the exact root position");
+
+    // Diagnostic forced-root mode evaluates exactly one legal candidate and keeps
+    // the returned score in the original root side-to-move perspective.
+    auto forced_position = muse::starting_position();
+    const auto forced_original = forced_position;
+    const auto forced_moves = muse::generate_legal_moves(forced_position);
+    const auto forced = muse::search(
+        forced_position, zero,
+        {.max_depth=2, .forced_root_move=forced_moves.front()});
+    check(forced.best_move == forced_moves.front(),
+          "forced-root search returns the requested legal candidate");
+    check(forced.completed_depth == 2 && forced.stop_reason == muse::SearchStopReason::depth_limit,
+          "forced-root search completes the requested fixed depth");
+    check(forced_position == forced_original,
+          "forced-root candidate search restores the root position");
+
+    auto illegal_forced_position = muse::starting_position();
+    muse::Move illegal_move{};
+    illegal_move.from = 0;
+    illegal_move.to = 63;
+    bool illegal_forced_rejected = false;
+    try {
+        (void)muse::search(illegal_forced_position, zero,
+                           {.max_depth=1, .forced_root_move=illegal_move});
+    } catch (const std::invalid_argument&) {
+        illegal_forced_rejected = true;
+    }
+    check(illegal_forced_rejected,
+          "forced-root search rejects a move that is not legal at the root");
 
     std::cout << "Search tests passed\n";
     return EXIT_SUCCESS;
