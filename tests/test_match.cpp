@@ -201,6 +201,20 @@ int main() {
     }
     check(candidate_mode_rejected,
           "candidate audit cannot run without history-aware search");
+    MatchConfig root_trace_config{
+        .pairs = 1,
+        .node_limit_per_move = 1,
+        .max_plies = 2,
+        .root_candidate_audit_jsonl_path = candidate_path.string()
+    };
+    bool root_trace_mode_rejected = false;
+    try {
+        (void)run_paired_match(root_trace_config, audit_suite);
+    } catch (const std::invalid_argument&) {
+        root_trace_mode_rejected = true;
+    }
+    check(root_trace_mode_rejected,
+          "root candidate audit cannot run without history-aware search");
     candidate_config.history_aware_search = true;
     const MatchSummary candidate_enabled = run_paired_match(candidate_config, audit_suite);
     check(candidate_enabled.games.size() == audit_baseline.games.size(),
