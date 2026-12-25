@@ -134,7 +134,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>]\n";
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -152,12 +152,21 @@ bool parse_positive_u64(const char* text, std::uint64_t& value) {
 }
 
 bool parse_match_options(int argc, char** argv, int first,
-                         muse::MatchConfig& config) {
+                         muse::MatchConfig& config, bool allow_audit = false) {
     for (int index = first; index < argc;) {
         const std::string_view option(argv[index]);
         if (index + 1 >= argc) {
             std::cerr << "Missing value for match option.\n";
             return false;
+        }
+        if (option == "--audit-jsonl" && allow_audit) {
+            config.audit_jsonl_path = argv[index + 1];
+            if (config.audit_jsonl_path.empty()) {
+                std::cerr << "Audit JSONL path must not be empty.\n";
+                return false;
+            }
+            index += 2;
+            continue;
         }
         std::uint64_t value = 0;
         if (!parse_positive_u64(argv[index + 1], value)) {
@@ -194,7 +203,8 @@ void print_match_stats(const char* prefix, const muse::EvaluatorMatchStats& stat
 int run_match(const muse::MatchConfig& config,
               const muse::MatchSummary& summary,
               const char* benchmark,
-              std::size_t positions) {
+              std::size_t positions,
+              double games_per_minute = -1.0) {
     std::cout << "benchmark=" << benchmark << '\n'
               << "pairs=" << config.pairs << '\n'
               << "positions=" << positions << '\n'
@@ -203,6 +213,10 @@ int run_match(const muse::MatchConfig& config,
               << "max_plies=" << config.max_plies << '\n'
               << "evaluator_a=material\n"
               << "evaluator_b=material-pawn\n";
+    if (!config.audit_jsonl_path.empty()) {
+        std::cout << "audit_jsonl_path=" << config.audit_jsonl_path << '\n'
+                  << "games_per_minute=" << games_per_minute << '\n';
+    }
     for (std::size_t index = 0; index < summary.games.size(); ++index) {
         const auto& game = summary.games[index];
         const std::string prefix = "game_" + std::to_string(index + 1) + "_";
@@ -330,11 +344,17 @@ int main(int argc, char** argv) {
         muse::MatchConfig config;
         const auto positions = muse::default_match_suite();
         config.pairs = positions.size();
-        if (!parse_match_options(argc, argv, 2, config)) return 2;
+        if (!parse_match_options(argc, argv, 2, config, true)) return 2;
         try {
+            const auto match_start = std::chrono::steady_clock::now();
             const auto summary = muse::run_paired_match(config, positions);
+            const double elapsed_minutes =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - match_start).count() / 60.0;
+            const double games_per_minute = elapsed_minutes > 0.0
+                ? static_cast<double>(summary.games.size()) / elapsed_minutes : 0.0;
             std::cout << "suite_version=1\n";
-            return run_match(config, summary, "diverse_match_suite", positions.size());
+            return run_match(config, summary, "diverse_match_suite", positions.size(),
+                             games_per_minute);
         } catch (const std::exception& error) {
             std::cerr << "Match suite failed: " << error.what() << '\n';
             return 1;
