@@ -1,4 +1,5 @@
 #include "muse/evaluation.hpp"
+#include "muse/pawn_structure.hpp"
 
 #include <array>
 #include <bit>
@@ -36,6 +37,8 @@ int game_phase_units(const Position& position) noexcept {
 EvaluationBreakdown evaluate_breakdown(const Position& position) noexcept {
     EvaluationBreakdown breakdown{};
     breakdown.material = white_material(position);
+    breakdown.pawn_structure =
+        pawn_structure_score_white(extract_pawn_structure_features(position));
     breakdown.game_phase_units = game_phase_units(position);
     return breakdown;
 }
@@ -44,6 +47,11 @@ Score MaterialEvaluator::evaluate(const Position& position) const {
     // Keep the hot search path equivalent to the Phase 1 material-only evaluator.
     // The diagnostic breakdown computes game phase separately when explicitly requested.
     const Score white_score = white_material(position);
+    return position.side_to_move == Color::white ? white_score : -white_score;
+}
+
+Score MaterialPawnEvaluator::evaluate(const Position& position) const {
+    const Score white_score = evaluate_breakdown(position).total_white();
     return position.side_to_move == Color::white ? white_score : -white_score;
 }
 

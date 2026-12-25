@@ -107,4 +107,29 @@ extract_pawn_structure_features(const Position& position) noexcept {
     return features;
 }
 
+int pawn_structure_score_white(const PawnStructureFeatures& features) noexcept {
+    constexpr int isolated_penalty = 8;
+    constexpr int doubled_penalty = 6;
+    constexpr int passed_bonus = 6;
+    constexpr int passed_advance_bonus = 2;
+    constexpr int supported_bonus = 2;
+
+    const int isolated_difference =
+        features.isolated_pawns[0] - features.isolated_pawns[1];
+    const int doubled_difference =
+        features.doubled_pawns[0] - features.doubled_pawns[1];
+    const int passed_difference =
+        features.passed_pawns[0] - features.passed_pawns[1];
+    const int advance_difference =
+        features.passed_pawn_advance[0] - features.passed_pawn_advance[1];
+    const int supported_difference =
+        features.supported_pawns[0] - features.supported_pawns[1];
+
+    return -isolated_penalty * isolated_difference
+           -doubled_penalty * doubled_difference
+           +passed_bonus * passed_difference
+           +passed_advance_bonus * advance_difference
+           +supported_bonus * supported_difference;
+}
+
 } // namespace muse
