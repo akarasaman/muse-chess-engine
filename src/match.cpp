@@ -38,8 +38,8 @@ std::string json_escape(std::string_view value) {
     std::ostringstream out;
     for (const unsigned char ch : value) {
         switch (ch) {
-            case '"': out << "\\\""; break;
-            case '\\': out << "\\\\"; break;
+            case '"': out << "\\""; break;
+            case '\\': out << "\\\"; break;
             case '\b': out << "\\b"; break;
             case '\f': out << "\\f"; break;
             case '\n': out << "\\n"; break;
@@ -183,22 +183,22 @@ MatchGameResult play_game(std::size_t pair_number,
                 history.occurrences(selected_position) + 1 >= 3;
             if (selected_creates_third) {
                 const int target_depth = search_result.completed_depth;
-                *candidate_audit << "{\\"event\\":\\"candidate_root\\","
-                    << "\\"game_id\\":\\"" << make_game_id(pair_number, a_color) << "\\","
-                    << "\\"pair_id\\":" << pair_number
-                    << ",\\"position_id\\":\\"" << json_escape(metadata.id) << "\\""
-                    << ",\\"category\\":\\"" << json_escape(metadata.category) << "\\""
-                    << ",\\"ply\\":" << result.plies + 1
-                    << ",\\"root_fen\\":\\"" << json_escape(to_fen(position)) << "\\""
-                    << ",\\"side_to_move\\":\\""
-                    << (position.side_to_move == Color::white ? "white" : "black") << "\\""
-                    << ",\\"evaluator\\":\\"" << evaluator_name << "\\""
-                    << ",\\"selected_move\\":\\"" << chosen_move << "\\""
-                    << ",\\"root_score\\":" << search_result.score
-                    << ",\\"root_completed_depth\\":" << search_result.completed_depth
-                    << ",\\"root_stop_reason\\":\\"" << to_string(search_result.stop_reason) << "\\""
-                    << ",\\"target_depth\\":" << target_depth
-                    << ",\\"history_fens\\":";
+                *candidate_audit << "{\"event\":\"candidate_root\","
+                    << "\"game_id\":\"" << make_game_id(pair_number, a_color) << "\","
+                    << "\"pair_id\":" << pair_number
+                    << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
+                    << ",\"category\":\"" << json_escape(metadata.category) << "\""
+                    << ",\"ply\":" << result.plies + 1
+                    << ",\"root_fen\":\"" << json_escape(to_fen(position)) << "\""
+                    << ",\"side_to_move\":\""
+                    << (position.side_to_move == Color::white ? "white" : "black") << "\""
+                    << ",\"evaluator\":\"" << evaluator_name << "\""
+                    << ",\"selected_move\":\"" << chosen_move << "\""
+                    << ",\"root_score\":" << search_result.score
+                    << ",\"root_completed_depth\":" << search_result.completed_depth
+                    << ",\"root_stop_reason\":\"" << to_string(search_result.stop_reason) << "\""
+                    << ",\"target_depth\":" << target_depth
+                    << ",\"history_fens\":";
                 write_fen_array(*candidate_audit, history.positions());
                 *candidate_audit << "}\\n";
 
@@ -225,26 +225,26 @@ MatchGameResult play_game(std::size_t pair_number,
                     const bool exact = searched &&
                         candidate_result.completed_depth == target_depth &&
                         candidate_result.stop_reason == SearchStopReason::depth_limit;
-                    *candidate_audit << "{\\"event\\":\\"candidate_score\\","
-                        << "\\"game_id\\":\\"" << make_game_id(pair_number, a_color) << "\\","
-                        << "\\"position_id\\":\\"" << json_escape(metadata.id) << "\\""
-                        << ",\\"ply\\":" << result.plies + 1
-                        << ",\\"candidate_move\\":\\"" << move_to_uci(candidate_move) << "\\""
-                        << ",\\"creates_third_occurrence\\":"
+                    *candidate_audit << "{\"event\":\"candidate_score\","
+                        << "\"game_id\":\"" << make_game_id(pair_number, a_color) << "\","
+                        << "\"position_id\":\"" << json_escape(metadata.id) << "\""
+                        << ",\"ply\":" << result.plies + 1
+                        << ",\"candidate_move\":\"" << move_to_uci(candidate_move) << "\""
+                        << ",\"creates_third_occurrence\":"
                         << (creates_third ? "true" : "false")
-                        << ",\\"score_status\\":\\""
+                        << ",\"score_status\":\""
                         << (exact ? "EXACT_FIXED_DEPTH" : (searched ? "INCOMPLETE" : "UNAVAILABLE_NO_COMPLETED_ROOT_DEPTH"))
-                        << "\\"";
+                        << "\"";
                     if (searched) {
-                        *candidate_audit << ",\\"score_root_perspective\\":" << candidate_result.score
-                            << ",\\"completed_depth\\":" << candidate_result.completed_depth
-                            << ",\\"nodes\\":" << candidate_result.nodes
-                            << ",\\"elapsed_ns\\":" << candidate_result.elapsed.count()
-                            << ",\\"stop_reason\\":\\"" << to_string(candidate_result.stop_reason) << "\\"";
+                        *candidate_audit << ",\"score_root_perspective\":" << candidate_result.score
+                            << ",\"completed_depth\":" << candidate_result.completed_depth
+                            << ",\"nodes\":" << candidate_result.nodes
+                            << ",\"elapsed_ns\":" << candidate_result.elapsed.count()
+                            << ",\"stop_reason\":\"" << to_string(candidate_result.stop_reason) << "\"";
                     } else {
-                        *candidate_audit << ",\\"score_root_perspective\\":null"
-                            << ",\\"completed_depth\\":0,\\"nodes\\":0,\\"elapsed_ns\\":0"
-                            << ",\\"stop_reason\\":\\"not_run\\"";
+                        *candidate_audit << ",\"score_root_perspective\":null"
+                            << ",\"completed_depth\":0,\"nodes\":0,\"elapsed_ns\":0"
+                            << ",\"stop_reason\":\"not_run\"";
                     }
                     *candidate_audit << "}\\n";
                 }
