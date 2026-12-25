@@ -15,6 +15,9 @@ struct MatchConfig {
     std::size_t pairs{8};
     std::uint64_t node_limit_per_move{50'000};
     std::size_t max_plies{200};
+    // Empty disables auditing and preserves the existing command output.
+    // Non-empty paths are opened in append mode and receive JSON Lines records.
+    std::string audit_jsonl_path;
 };
 
 struct MatchPosition {
@@ -46,6 +49,7 @@ struct MatchGameResult {
     GameAdjudication adjudication{};
     MatchOutcome outcome{MatchOutcome::truncated};
     std::size_t plies{0};
+    std::vector<std::string> moves_uci;
     // Index 0 = evaluator A (material), index 1 = evaluator B (material-pawn).
     std::array<EvaluatorMatchStats, 2> evaluator_stats{};
 };
