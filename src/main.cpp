@@ -106,6 +106,37 @@ std::string runtime_environment() {
     return "unknown";
 }
 
+void append_audit_metadata(const muse::MatchConfig& config,
+                           double games_per_minute) {
+    if (config.audit_jsonl_path.empty()) return;
+    std::ofstream output(config.audit_jsonl_path, std::ios::out | std::ios::app);
+    if (!output) throw std::runtime_error("Unable to append audit run metadata");
+    output << "{\\\"event\\\":\\\"run_metadata\\\""
+           << ",\\\"operating_system\\\":\\\"" << operating_system() << "\\\""
+           << ",\\\"architecture\\\":\\\"" << architecture() << "\\\""
+           << ",\\\"compiler\\\":\\\"" << compiler() << "\\\""
+           << ",\\\"cpu_model\\\":\\\"" << cpu_model() << "\\\""
+#ifdef MUSE_BUILD_TYPE
+           << ",\\\"build_type\\\":\\\"" << MUSE_BUILD_TYPE << "\\\""
+#else
+           << ",\\\"build_type\\\":\\\"unknown\\\""
+#endif
+#ifdef MUSE_GIT_COMMIT
+           << ",\\\"commit\\\":\\\"" << MUSE_GIT_COMMIT << "\\\""
+#else
+           << ",\\\"commit\\\":\\\"unknown\\\""
+#endif
+           << ",\\\"hardware_threads\\\":" << std::thread::hardware_concurrency()
+           << ",\\\"device\\\":\\\"CPU\\\""
+           << ",\\\"gpu_name\\\":\\\"not_used\\\""
+           << ",\\\"cuda_available\\\":false"
+           << ",\\\"runtime_environment\\\":\\\"" << runtime_environment() << "\\\""
+           << ",\\\"games_per_minute\\\":" << games_per_minute
+           << "}\\n";
+    output.flush();
+    if (!output) throw std::runtime_error("Failed writing audit run metadata");
+}
+
 void print_environment() {
     std::cout << "operating_system=" << operating_system() << '\n'
               << "architecture=" << architecture() << '\n'
@@ -352,6 +383,7 @@ int main(int argc, char** argv) {
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - match_start).count() / 60.0;
             const double games_per_minute = elapsed_minutes > 0.0
                 ? static_cast<double>(summary.games.size()) / elapsed_minutes : 0.0;
+            append_audit_metadata(config, games_per_minute);
             std::cout << "suite_version=1\n";
             return run_match(config, summary, "diverse_match_suite", positions.size(),
                              games_per_minute);
