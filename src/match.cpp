@@ -248,9 +248,14 @@ MatchGameResult play_game(std::size_t pair_number,
                             << ",\"elapsed_ns\":" << candidate_result.elapsed.count()
                             << ",\"stop_reason\":\"" << to_string(candidate_result.stop_reason) << "\"";
                     } else {
-                        *candidate_audit << ",\"score_root_perspective\":null"
-                            << ",\"completed_depth\":0,\"nodes\":0,\"elapsed_ns\":0"
-                            << ",\"stop_reason\":\"not_run\"";
+                        *candidate_audit << ",\\"score_root_perspective\\":null"
+                            << ",\\"completed_depth\\":0,\\"nodes\\":0,\\"elapsed_ns\\":0"
+                            << ",\\"stop_reason\\":\\""
+                            << (!diagnostic_error.empty() ? "exception" : "not_run") << "\\"";
+                        if (!diagnostic_error.empty()) {
+                            *candidate_audit << ",\\"error\\":\\""
+                                << json_escape(diagnostic_error) << "\\"";
+                        }
                     }
                     *candidate_audit << "}\n";
                 }
