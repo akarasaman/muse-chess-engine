@@ -12,6 +12,7 @@ add_library(muse_engine
     src/rules.cpp
     src/attacks.cpp
     src/evaluation.cpp
+    src/pawn_structure.cpp
     src/search.cpp
 )
 target_include_directories(muse_engine PUBLIC include)
@@ -61,3 +62,7 @@ add_test(NAME muse-attacks-tests COMMAND muse-attacks-tests)
 add_executable(muse-evaluation-tests tests/test_evaluation.cpp)
 target_link_libraries(muse-evaluation-tests PRIVATE muse_engine)
 add_test(NAME muse-evaluation-tests COMMAND muse-evaluation-tests)
+
+add_executable(muse-pawn-structure-tests tests/test_pawn_structure.cpp)
+target_link_libraries(muse-pawn-structure-tests PRIVATE muse_engine)
+add_test(NAME muse-pawn-structure-tests COMMAND muse-pawn-structure-tests)
