@@ -209,7 +209,7 @@ bool parse_match_options(int argc, char** argv, int first,
         if (option == "--candidate-audit-jsonl" && allow_audit) {
             config.candidate_audit_jsonl_path = argv[index + 1];
             if (config.candidate_audit_jsonl_path.empty()) {
-                std::cerr << "Candidate audit JSONL path must not be empty.\\n";
+                std::cerr << "Candidate audit JSONL path must not be empty.\n";
                 return false;
             }
             index += 2;
