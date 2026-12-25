@@ -1,6 +1,7 @@
 #include "muse/search.hpp"
 
 #include <chrono>
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <optional>
@@ -22,6 +23,16 @@ public:
 class NegativeEvaluator final : public muse::Evaluator {
 public:
     muse::Score evaluate(const muse::Position&) const override { return -100; }
+};
+
+class RejectCheckedEvaluator final : public muse::Evaluator {
+public:
+    muse::Score evaluate(const muse::Position& position) const override {
+        if (muse::in_check(position, position.side_to_move)) {
+            throw std::runtime_error("static evaluation called while side to move is in check");
+        }
+        return 0;
+    }
 };
 
 class OutOfRangeAfterRootEvaluator final : public muse::Evaluator {
@@ -381,6 +392,130 @@ int main() {
     }
     check(illegal_forced_rejected,
           "forced-root search rejects a move that is not legal at the root");
+
+
+    // Quiescence is opt-in and the disabled path remains unchanged.
+    auto qs_disabled_position = muse::starting_position();
+    const auto qs_disabled = muse::search(qs_disabled_position, zero, {.max_depth=3});
+    check(qs_disabled.quiescence_nodes == 0 &&
+              qs_disabled.best_move == result.best_move &&
+              qs_disabled.score == result.score &&
+              qs_disabled.nodes == result.nodes,
+          "quiescence disabled preserves baseline result and reports zero QS nodes");
+
+    // A rook capture that can be immediately recaptured is resolved beyond depth one.
+    muse::MaterialEvaluator material;
+    muse::Position recapture;
+    check(muse::parse_fen("r6k/q7/8/8/8/8/R7/7K w - - 0 1", recapture),
+          "capture-recapture FEN parses");
+    const auto recapture_moves = muse::generate_legal_moves(recapture);
+    const auto rook_takes_queen = std::find_if(recapture_moves.begin(), recapture_moves.end(),
+        [](const muse::Move& move) { return move.from == 8 && move.to == 48; });
+    check(rook_takes_queen != recapture_moves.end(), "rook capture of queen is legal");
+    const auto recapture_baseline = muse::search(
+        recapture, material, {.max_depth=1, .forced_root_move=*rook_takes_queen});
+    const auto recapture_qs = muse::search(
+        recapture, material,
+        {.max_depth=1, .quiescence_search=true, .forced_root_move=*rook_takes_queen});
+    check(recapture_baseline.score == 0 && recapture_qs.score == -500,
+          "quiescence sees the immediate rook recapture beyond the nominal horizon");
+    check(recapture_qs.quiescence_nodes > 0,
+          "quiescence capture line contributes to the QS node count");
+
+    // En-passant is a capture even though the destination square is empty.
+    muse::Position en_passant;
+    check(muse::parse_fen("7k/3p4/8/4P3/8/8/8/7K b - - 0 1", en_passant),
+          "en-passant fixture FEN parses");
+    const auto ep_moves = muse::generate_legal_moves(en_passant);
+    const auto double_push = std::find_if(ep_moves.begin(), ep_moves.end(),
+        [](const muse::Move& move) { return move.from == 51 && move.to == 35; });
+    check(double_push != ep_moves.end(), "black double pawn push is legal");
+    const auto ep_baseline = muse::search(
+        en_passant, material, {.max_depth=1, .forced_root_move=*double_push});
+    const auto ep_qs = muse::search(
+        en_passant, material,
+        {.max_depth=1, .quiescence_search=true, .forced_root_move=*double_push});
+    check(ep_qs.score < ep_baseline.score,
+          "quiescence searches en-passant capture at the horizon");
+
+    // Quiet promotion is forcing even though the destination square is empty.
+    muse::Position quiet_promotion;
+    check(muse::parse_fen("P6k/8/8/8/8/8/8/7K b - - 0 1", quiet_promotion),
+          "quiet-promotion fixture FEN parses");
+    const auto quiet_promotion_moves = muse::generate_legal_moves(quiet_promotion);
+    const auto king_step = std::find_if(quiet_promotion_moves.begin(), quiet_promotion_moves.end(),
+        [](const muse::Move& move) { return move.from == 63 && move.to == 62; });
+    check(king_step != quiet_promotion_moves.end(), "black king step is legal");
+    const auto quiet_promo_baseline = muse::search(
+        quiet_promotion, material, {.max_depth=1, .forced_root_move=*king_step});
+    const auto quiet_promo_qs = muse::search(
+        quiet_promotion, material,
+        {.max_depth=1, .quiescence_search=true, .forced_root_move=*king_step});
+    check(quiet_promo_qs.score < quiet_promo_baseline.score,
+          "quiescence searches a quiet promotion at the horizon");
+
+    // Capture-promotion is also forcing.
+    muse::Position capture_promotion;
+    check(muse::parse_fen("1r5k/P7/8/8/8/8/8/7K b - - 0 1", capture_promotion),
+          "capture-promotion fixture FEN parses");
+    const auto capture_promotion_moves = muse::generate_legal_moves(capture_promotion);
+    const auto king_step_for_capture_promo = std::find_if(
+        capture_promotion_moves.begin(), capture_promotion_moves.end(),
+        [](const muse::Move& move) { return move.from == 63 && move.to == 62; });
+    check(king_step_for_capture_promo != capture_promotion_moves.end(),
+          "capture-promotion setup king step is legal");
+    const auto capture_promo_baseline = muse::search(
+        capture_promotion, material,
+        {.max_depth=1, .forced_root_move=*king_step_for_capture_promo});
+    const auto capture_promo_qs = muse::search(
+        capture_promotion, material,
+        {.max_depth=1, .quiescence_search=true,
+         .forced_root_move=*king_step_for_capture_promo});
+    check(capture_promo_qs.score < capture_promo_baseline.score,
+          "quiescence searches capture-promotion at the horizon");
+
+    // A checked horizon node must search legal evasions without stand-pat evaluation.
+    RejectCheckedEvaluator reject_checked;
+    muse::Position checked_horizon;
+    check(muse::parse_fen("4k3/8/8/8/8/8/1Q6/4K3 w - - 0 1", checked_horizon),
+          "quiet-evasion fixture FEN parses");
+    const auto checking_moves = muse::generate_legal_moves(checked_horizon);
+    const auto queen_check = std::find_if(checking_moves.begin(), checking_moves.end(),
+        [](const muse::Move& move) { return move.from == 9 && move.to == 33; });
+    check(queen_check != checking_moves.end(), "queen checking move is legal");
+    const auto checked_result = muse::search(
+        checked_horizon, reject_checked,
+        {.max_depth=1, .quiescence_search=true, .forced_root_move=*queen_check});
+    check(checked_result.completed_depth == 1 && checked_result.quiescence_nodes > 1,
+          "in-check quiescence searches at least one legal evasion");
+
+    // Mate at the horizon is detected before any static evaluation.
+    muse::Position horizon_mate_qs;
+    check(muse::parse_fen("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", horizon_mate_qs),
+          "quiescence mate-in-one FEN parses");
+    const auto mate_qs = muse::search(
+        horizon_mate_qs, zero, {.max_depth=1, .quiescence_search=true});
+    check(mate_qs.score == muse::mate_score - 1,
+          "quiescence preserves mate-distance scoring at the horizon");
+
+    // QS nodes share the ordinary node cap and all moves unwind on interruption.
+    muse::Position qs_limited_position;
+    check(muse::parse_fen("r6k/q7/8/8/8/8/R7/7K w - - 0 1", qs_limited_position),
+          "QS node-limit fixture parses");
+    const auto qs_limited_original = qs_limited_position;
+    const auto qs_limited_moves = muse::generate_legal_moves(qs_limited_position);
+    const auto qs_limited_capture = std::find_if(qs_limited_moves.begin(), qs_limited_moves.end(),
+        [](const muse::Move& move) { return move.from == 8 && move.to == 48; });
+    check(qs_limited_capture != qs_limited_moves.end(), "QS node-limit capture exists");
+    const auto qs_limited = muse::search(
+        qs_limited_position, material,
+        {.max_depth=1, .node_limit=2, .quiescence_search=true,
+         .forced_root_move=*qs_limited_capture});
+    check(qs_limited.stop_reason == muse::SearchStopReason::node_limit &&
+              qs_limited.nodes <= 2,
+          "quiescence respects the shared total node limit");
+    check(qs_limited_position == qs_limited_original,
+          "quiescence node-limit interruption restores the exact root position");
 
     std::cout << "Search tests passed\n";
     return EXIT_SUCCESS;
