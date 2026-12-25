@@ -404,7 +404,6 @@ int main() {
           "quiescence disabled preserves baseline result and reports zero QS nodes");
 
     // A rook capture that can be immediately recaptured is resolved beyond depth one.
-    muse::MaterialEvaluator material;
     muse::Position recapture;
     check(muse::parse_fen("r6k/q7/8/8/8/8/R7/7K w - - 0 1", recapture),
           "capture-recapture FEN parses");
