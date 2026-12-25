@@ -33,7 +33,7 @@ public:
                               position.side_to_move == repeated_child_.side_to_move &&
                               position.castling == repeated_child_.castling &&
                               position.en_passant_square == repeated_child_.en_passant_square;
-        return repeated ? 0 : 100;
+        return repeated ? 0 : -100;
     }
 private:
     const muse::Position& repeated_child_;
