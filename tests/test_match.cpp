@@ -183,6 +183,37 @@ int main() {
     check(history_aware_text.find("\"search_mode\":\"history_aware\"") !=
               std::string::npos,
           "audit identifies history-aware search mode");
+    // Candidate diagnostics are separately opt-in and require history-aware search.
+    const auto candidate_path = std::filesystem::temp_directory_path() /
+                                "muse_candidate_audit_test.jsonl";
+    std::filesystem::remove(candidate_path);
+    MatchConfig candidate_config{
+        .pairs = 1,
+        .node_limit_per_move = 1,
+        .max_plies = 2,
+        .candidate_audit_jsonl_path = candidate_path.string()
+    };
+    bool candidate_mode_rejected = false;
+    try {
+        (void)run_paired_match(candidate_config, audit_suite);
+    } catch (const std::invalid_argument&) {
+        candidate_mode_rejected = true;
+    }
+    check(candidate_mode_rejected,
+          "candidate audit cannot run without history-aware search");
+    candidate_config.history_aware_search = true;
+    const MatchSummary candidate_enabled = run_paired_match(candidate_config, audit_suite);
+    check(candidate_enabled.games.size() == audit_baseline.games.size(),
+          "candidate diagnostics preserve game count");
+    for (std::size_t game = 0; game < audit_baseline.games.size(); ++game) {
+        check(candidate_enabled.games[game].moves_uci == audit_baseline.games[game].moves_uci,
+              "candidate diagnostics do not feed back into ordinary move choice");
+        check(candidate_enabled.games[game].outcome == audit_baseline.games[game].outcome,
+              "candidate diagnostics preserve ordinary game outcomes");
+    }
+    check(std::filesystem::exists(candidate_path),
+          "candidate diagnostic output file is created when enabled");
+    std::filesystem::remove(candidate_path);
     std::filesystem::remove(audit_path);
 
     bool rejected = false;
