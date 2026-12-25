@@ -91,6 +91,8 @@ std::string runtime_environment() {
         std::string value;
         if (std::getline(marker, value) && !value.empty()) return value;
     }
+
+    // Absence of a marker is not proof that this is a bare-metal host.
     {
         std::ifstream cgroup("/proc/1/cgroup");
         std::string contents((std::istreambuf_iterator<char>(cgroup)),
@@ -303,7 +305,7 @@ int main(int argc, char** argv) {
     }
 
     if (command == "--match") {
-        if (argc < 3) {
+        if (argc < 3 || argc > 7) {
             print_usage(argv[0]);
             return 2;
         }
