@@ -19,3 +19,32 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Perft benchmark smoke test
         run: ./build/muse-engine --perft 4
+
+      - name: Search benchmark smoke test
+        run: |
+          output="$(./build/muse-engine --search 2)"
+          printf '%s\n' "$output"
+          grep -q '^benchmark=search$' <<< "$output"
+          grep -q '^completed_depth=2$' <<< "$output"
+          grep -q '^nodes=' <<< "$output"
+          grep -q '^elapsed_ns=' <<< "$output"
+          grep -q '^nodes_per_second=' <<< "$output"
+          grep -q '^root_score=' <<< "$output"
+          grep -q '^best_move=' <<< "$output"
+          grep -q '^device=CPU$' <<< "$output"
+          grep -q '^gpu_name=not_used$' <<< "$output"
+          grep -q '^cuda_available=false$' <<< "$output"
+          grep -Eq '^runtime_environment=[^[:space:]]+$' <<< "$output"
+
+  debug-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Debug
+        run: cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
+      - name: Build Debug
+        run: cmake --build build-debug --parallel 2
+      - name: Test Debug
+        run: ctest --test-dir build-debug --output-on-failure
+      - name: Perft Debug smoke test
+        run: ./build-debug/muse-engine --perft 4

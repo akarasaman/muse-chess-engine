@@ -1,0 +1,205 @@
+#include "muse/search.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <chrono>
+#include <stdexcept>
+#include <utility>
+
+namespace muse {
+namespace {
+
+class MoveGuard {
+public:
+    MoveGuard(Position& position, const Move& move) : position_(position) {
+        active_ = make_move(position_, move, undo_);
+    }
+    ~MoveGuard() {
+        if (active_) unmake_move(position_, undo_);
+    }
+    MoveGuard(const MoveGuard&) = delete;
+    MoveGuard& operator=(const MoveGuard&) = delete;
+    [[nodiscard]] bool active() const noexcept { return active_; }
+private:
+    Position& position_;
+    UndoState undo_{};
+    bool active_{false};
+};
+
+Score checked_evaluation(const Evaluator& evaluator, const Position& position) {
+    const Score score = evaluator.evaluate(position);
+    if (score < -max_static_evaluation_score || score > max_static_evaluation_score) {
+        throw std::out_of_range("Evaluator score exceeds the permitted static-evaluation range");
+    }
+    return score;
+}
+
+struct SearchContext {
+    SearchContext(const Evaluator& evaluator_arg, SearchLimits limits_arg)
+        : evaluator(evaluator_arg), limits(std::move(limits_arg)),
+          clock_now(limits.clock_now), started(now()) {}
+
+    const Evaluator& evaluator;
+    SearchLimits limits;
+    std::function<std::chrono::steady_clock::time_point()> clock_now;
+    std::chrono::steady_clock::time_point started;
+    std::chrono::steady_clock::time_point deadline;
+    bool has_deadline{false};
+    std::uint64_t nodes{0};
+    bool aborted{false};
+    SearchStopReason reason{SearchStopReason::completed};
+
+    [[nodiscard]] std::chrono::steady_clock::time_point now() const {
+        return clock_now ? clock_now() : std::chrono::steady_clock::now();
+    }
+
+    bool deadline_expired() {
+        if (!has_deadline || now() < deadline) return false;
+        aborted = true;
+        reason = SearchStopReason::time_limit;
+        return true;
+    }
+
+    void visit_node() {
+        if (aborted) return;
+        if (limits.node_limit != 0 && nodes >= limits.node_limit) {
+            aborted = true;
+            reason = SearchStopReason::node_limit;
+            return;
+        }
+        ++nodes;
+        if (has_deadline && (nodes == 2 || (nodes & 255U) == 0U)) {
+            (void)deadline_expired();
+        }
+    }
+};
+
+Score negamax(Position& position, SearchContext& context, int depth,
+              int ply, Score alpha, Score beta) {
+    context.visit_node();
+    if (context.aborted) return 0;
+    if (ply >= max_search_ply) {
+        context.aborted = true;
+        context.reason = SearchStopReason::maximum_ply;
+        return 0;
+    }
+
+    // Terminal detection precedes the horizon evaluation.
+    auto moves = generate_legal_moves(position);
+    if (moves.empty()) {
+        return in_check(position, position.side_to_move) ? -mate_score + ply : 0;
+    }
+    if (depth <= 0) return checked_evaluation(context.evaluator, position);
+
+    Score best = -search_infinity;
+    for (const Move& move : moves) {
+        MoveGuard guard(position, move);
+        if (!guard.active()) continue;
+        const Score child = negamax(position, context, depth - 1, ply + 1, -beta, -alpha);
+        if (context.aborted) return 0;
+        const Score score = -child;
+        if (score > best) best = score;
+        if (score > alpha) alpha = score;
+        if (alpha >= beta) break;
+    }
+    return best;
+}
+
+} // namespace
+
+SearchResult search(Position& position, const Evaluator& evaluator, const SearchLimits& limits) {
+    SearchResult result{};
+    const Position original = position;
+    SearchContext context{evaluator, limits};
+
+    context.has_deadline = limits.time_limit.count() > 0;
+    if (context.has_deadline) context.deadline = context.started + limits.time_limit;
+
+    context.nodes = 1; // Count the root position as a searched node.
+    auto root_moves = generate_legal_moves(position);
+    if (root_moves.empty()) {
+        result.terminal = true;
+        result.score = in_check(position, position.side_to_move) ? -mate_score : 0;
+        result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            context.now() - context.started);
+        result.nodes = 1;
+        return result;
+    }
+
+    // A legal fallback is retained even when the deadline expires during root setup.
+    result.best_move = root_moves.front();
+    if (context.deadline_expired()) {
+        result.stop_reason = context.reason;
+        result.nodes = context.nodes;
+        result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            context.now() - context.started);
+        assert(position == original);
+        return result;
+    }
+
+    result.score = checked_evaluation(evaluator, position);
+    if (context.deadline_expired()) {
+        result.stop_reason = context.reason;
+        result.nodes = context.nodes;
+        result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            context.now() - context.started);
+        assert(position == original);
+        return result;
+    }
+
+    const int max_depth = std::clamp(limits.max_depth, 1, max_search_ply - 1);
+
+    for (int depth = 1; depth <= max_depth && !context.aborted; ++depth) {
+        const std::uint64_t nodes_before = context.nodes;
+        Score alpha = -search_infinity;
+        Score best_score = -search_infinity;
+        std::optional<Move> iteration_best;
+
+        for (const Move& move : root_moves) {
+            MoveGuard guard(position, move);
+            if (!guard.active()) continue;
+            const Score child = negamax(position, context, depth - 1, 1,
+                                        -search_infinity, -alpha);
+            if (context.aborted) break;
+            const Score score = -child;
+            if (!iteration_best || score > best_score) {
+                best_score = score;
+                iteration_best = move;
+            }
+            if (score > alpha) alpha = score;
+        }
+
+        if (context.aborted) break;
+        if (iteration_best) {
+            result.best_move = iteration_best;
+            result.score = best_score;
+            result.completed_depth = depth;
+        }
+        if (context.nodes == nodes_before) break;
+    }
+
+    if (context.aborted) {
+        result.stop_reason = context.reason;
+    } else {
+        result.stop_reason = SearchStopReason::depth_limit;
+    }
+    result.nodes = context.nodes;
+    result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        context.now() - context.started);
+    assert(position == original);
+    (void)original;
+    return result;
+}
+
+const char* to_string(SearchStopReason reason) noexcept {
+    switch (reason) {
+        case SearchStopReason::completed: return "completed";
+        case SearchStopReason::depth_limit: return "depth_limit";
+        case SearchStopReason::node_limit: return "node_limit";
+        case SearchStopReason::time_limit: return "time_limit";
+        case SearchStopReason::maximum_ply: return "maximum_ply";
+    }
+    return "unknown";
+}
+
+} // namespace muse

@@ -10,6 +10,8 @@ option(MUSE_ENABLE_WARNINGS "Enable strict compiler warnings" ON)
 add_library(muse_engine
     src/position.cpp
     src/rules.cpp
+    src/evaluation.cpp
+    src/search.cpp
 )
 target_include_directories(muse_engine PUBLIC include)
 
@@ -23,12 +25,29 @@ endif()
 
 add_executable(muse-engine src/main.cpp)
 target_link_libraries(muse-engine PRIVATE muse_engine)
-target_compile_definitions(muse-engine PRIVATE MUSE_BUILD_TYPE="$<CONFIG>")
+execute_process(
+    COMMAND git rev-parse --short HEAD
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    OUTPUT_VARIABLE MUSE_GIT_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+)
+if(NOT MUSE_GIT_COMMIT)
+    set(MUSE_GIT_COMMIT "unknown")
+endif()
+target_compile_definitions(muse-engine PRIVATE
+    MUSE_BUILD_TYPE="$<CONFIG>"
+    MUSE_GIT_COMMIT="${MUSE_GIT_COMMIT}"
+)
 
 enable_testing()
 add_executable(muse-engine-tests tests/test_main.cpp)
 target_link_libraries(muse-engine-tests PRIVATE muse_engine)
 add_test(NAME muse-engine-tests COMMAND muse-engine-tests)
+
+add_executable(muse-search-tests tests/test_search.cpp)
+target_link_libraries(muse-search-tests PRIVATE muse_engine)
+add_test(NAME muse-search-tests COMMAND muse-search-tests)
 
 add_executable(muse-rules-tests tests/test_rules.cpp)
 target_link_libraries(muse-rules-tests PRIVATE muse_engine)

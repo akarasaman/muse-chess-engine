@@ -1,0 +1,217 @@
+#include "muse/search.hpp"
+
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <optional>
+#include <stdexcept>
+
+namespace {
+void check(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << '\n';
+        std::exit(EXIT_FAILURE);
+    }
+}
+
+class ZeroEvaluator final : public muse::Evaluator {
+public:
+    muse::Score evaluate(const muse::Position&) const override { return 0; }
+};
+
+class OutOfRangeAfterRootEvaluator final : public muse::Evaluator {
+public:
+    muse::Score evaluate(const muse::Position&) const override {
+        ++calls_;
+        return calls_ == 1 ? 0 : muse::max_static_evaluation_score + 1;
+    }
+private:
+    mutable int calls_{0};
+};
+
+muse::Score reference_negamax(muse::Position& position, const muse::Evaluator& evaluator,
+                              int depth, int ply = 0) {
+    const auto moves = muse::generate_legal_moves(position);
+    if (moves.empty()) {
+        return muse::in_check(position, position.side_to_move) ? -muse::mate_score + ply : 0;
+    }
+    if (depth == 0) return evaluator.evaluate(position);
+    muse::Score best = -muse::search_infinity;
+    for (const auto& move : moves) {
+        muse::UndoState undo;
+        check(muse::make_move(position, move, undo), "reference move applies");
+        const auto score = -reference_negamax(position, evaluator, depth - 1, ply + 1);
+        muse::unmake_move(position, undo);
+        if (score > best) best = score;
+    }
+    return best;
+}
+}
+
+int main() {
+    ZeroEvaluator zero;
+    auto start = muse::starting_position();
+    const auto original = start;
+    const auto result = muse::search(start, zero, {.max_depth=3});
+    check(result.best_move.has_value(), "nonterminal root returns a move");
+    check(result.completed_depth == 3, "iterative deepening completes requested depth");
+    check(result.score == 0, "zero evaluator returns zero score");
+    check(start == original, "search restores the exact root position");
+
+    auto repeated_position = muse::starting_position();
+    const auto repeated = muse::search(repeated_position, zero, {.max_depth=3});
+    check(repeated.best_move == result.best_move && repeated.score == result.score &&
+          repeated.nodes == result.nodes && repeated.completed_depth == result.completed_depth,
+          "identical node-unbounded searches are deterministic");
+
+    auto limited = muse::starting_position();
+    const auto limited_original = limited;
+    const auto stopped = muse::search(limited, zero, {.max_depth=8, .node_limit=1});
+    check(stopped.best_move.has_value(), "node interruption retains legal fallback");
+    check(stopped.completed_depth == 0, "interrupted first iteration is not published");
+    check(stopped.stop_reason == muse::SearchStopReason::node_limit, "node limit is reported");
+    check(stopped.nodes == 1, "node limit is respected");
+    check(limited == limited_original, "node interruption restores exact root position");
+
+    auto deeper_limited = muse::starting_position();
+    const auto deeper_original = deeper_limited;
+    const auto interrupted_depth_two = muse::search(deeper_limited, zero,
+                                                     {.max_depth=8, .node_limit=21});
+    check(interrupted_depth_two.completed_depth == 1,
+          "interrupted depth two retains the completed depth-one result");
+    check(interrupted_depth_two.stop_reason == muse::SearchStopReason::node_limit,
+          "nested interruption reports node limit");
+    check(deeper_limited == deeper_original,
+          "nested interruption restores every root position field");
+
+    muse::Position mate;
+    check(muse::parse_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1", mate), "mate FEN parses");
+    const auto mate_result = muse::search(mate, zero, {.max_depth=4});
+    check(mate_result.terminal && !mate_result.best_move, "checkmate root is explicit terminal");
+    check(mate_result.score == -muse::mate_score, "checkmate root receives negative mate score");
+
+    muse::Position stale;
+    check(muse::parse_fen("7k/5Q2/5K2/8/8/8/8/8 b - - 0 1", stale), "stalemate FEN parses");
+    const auto stale_result = muse::search(stale, zero, {.max_depth=4});
+    check(stale_result.terminal && !stale_result.best_move, "stalemate root is explicit terminal");
+    check(stale_result.score == 0, "stalemate is a draw");
+
+    muse::Position horizon_mate;
+    check(muse::parse_fen("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", horizon_mate), "mate-in-one FEN parses");
+    const auto mate_in_one = muse::search(horizon_mate, zero, {.max_depth=1});
+    check(mate_in_one.best_move.has_value(), "mate-in-one position returns a move");
+    check(mate_in_one.score == muse::mate_score - 1,
+          "mate at the first child receives the correct ply-adjusted score");
+
+    // This legal KQK position has no mate in one: Kc2+ forces Ka2 and then Qa5#.
+    muse::Position mate_in_two_position;
+    check(muse::parse_fen("8/8/8/8/8/8/8/k2KQ3 w - - 0 1", mate_in_two_position),
+          "mate-in-two FEN parses");
+    const auto mate_in_two = muse::search(mate_in_two_position, zero, {.max_depth=3});
+    check(mate_in_two.score == muse::mate_score - 3,
+          "mate in two is scored below mate in one by two plies");
+    check(mate_in_two.score < mate_in_one.score,
+          "search prefers the shorter forced mate");
+
+    // From the checked position after Qd4+, Black has only Ka2 before Qb2#.
+    muse::Position forced_loss;
+    check(muse::parse_fen("8/8/8/8/3Q4/8/8/k1K5 b - - 0 1", forced_loss),
+          "forced-loss FEN parses");
+    const auto delayed_loss = muse::search(forced_loss, zero, {.max_depth=2});
+    check(delayed_loss.score == -muse::mate_score + 2,
+          "a forced loss is scored by the actual mate distance");
+
+    // Scores that overlap the mate range are rejected rather than corrupting mate ordering.
+    OutOfRangeAfterRootEvaluator invalid_evaluator;
+    auto invalid_position = muse::starting_position();
+    const auto invalid_original = invalid_position;
+    bool rejected_score = false;
+    try {
+        (void)muse::search(invalid_position, invalid_evaluator, {.max_depth=1});
+    } catch (const std::out_of_range&) {
+        rejected_score = true;
+    }
+    check(rejected_score, "out-of-range static evaluation inside the search tree is rejected");
+    check(invalid_position == invalid_original,
+          "invalid evaluator score does not alter the root position");
+
+    // Alpha-Beta must preserve the unpruned full-window root score and stable first-best move.
+    muse::MaterialEvaluator material;
+    muse::Position comparison_position;
+    check(muse::parse_fen("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1", comparison_position),
+          "material-tactic comparison FEN parses");
+    check(material.evaluate(comparison_position) == -400,
+          "material evaluator reports score from White's side-to-move perspective");
+    comparison_position.side_to_move = muse::Color::black;
+    check(material.evaluate(comparison_position) == 400,
+          "material evaluator reverses score for Black to move");
+    comparison_position.side_to_move = muse::Color::white;
+    const auto comparison_moves = muse::generate_legal_moves(comparison_position);
+    muse::Score reference_best = -muse::search_infinity;
+    std::optional<muse::Move> reference_move;
+    for (const auto& move : comparison_moves) {
+        muse::UndoState undo;
+        check(muse::make_move(comparison_position, move, undo), "reference root move applies");
+        const auto score = -reference_negamax(comparison_position, material, 2, 1);
+        muse::unmake_move(comparison_position, undo);
+        if (!reference_move || score > reference_best) {
+            reference_best = score;
+            reference_move = move;
+        }
+    }
+    const auto alpha_beta = muse::search(comparison_position, material, {.max_depth=2});
+    check(alpha_beta.score == reference_best, "Alpha-Beta score matches unpruned reference");
+    check(alpha_beta.best_move == reference_move, "Alpha-Beta move matches deterministic reference");
+
+    // Clock injection makes expiry at root setup deterministic and independent of host speed.
+    int fake_clock_calls = 0;
+    const auto fake_now = [&fake_clock_calls] {
+        ++fake_clock_calls;
+        return std::chrono::steady_clock::time_point{} +
+               std::chrono::milliseconds{10 * fake_clock_calls};
+    };
+    auto fake_clock_position = muse::starting_position();
+    const auto fake_clock_original = fake_clock_position;
+    const auto fake_timed = muse::search(
+        fake_clock_position, zero,
+        {.max_depth=4, .time_limit=std::chrono::milliseconds{1}, .clock_now=fake_now});
+    check(fake_timed.stop_reason == muse::SearchStopReason::time_limit,
+          "injected clock deterministically triggers the deadline");
+    check(fake_timed.completed_depth == 0 && fake_timed.best_move.has_value(),
+          "root deadline keeps a legal fallback without publishing a depth");
+    check(fake_timed.nodes == 1, "root deadline is checked before entering the search tree");
+    check(fake_clock_position == fake_clock_original,
+          "root deadline preserves the exact position");
+
+    // The same injected clock can expire at the first recursive node deterministically.
+    int tree_clock_calls = 0;
+    const auto tree_now = [&tree_clock_calls] {
+        return std::chrono::steady_clock::time_point{} +
+               std::chrono::milliseconds{tree_clock_calls++};
+    };
+    auto tree_clock_position = muse::starting_position();
+    const auto tree_clock_original = tree_clock_position;
+    const auto tree_timed = muse::search(
+        tree_clock_position, zero,
+        {.max_depth=4, .time_limit=std::chrono::milliseconds{3}, .clock_now=tree_now});
+    check(tree_timed.stop_reason == muse::SearchStopReason::time_limit,
+          "injected clock expires at the first recursive-node poll");
+    check(tree_timed.nodes == 2 && tree_timed.completed_depth == 0,
+          "recursive-node timeout does not publish an incomplete iteration");
+    check(tree_clock_position == tree_clock_original,
+          "recursive-node timeout restores the exact root position");
+
+    // A real-clock smoke test complements the deterministic clock test.
+    auto timed_position = muse::starting_position();
+    const auto timed = muse::search(timed_position, zero,
+                                    {.max_depth=40, .time_limit=std::chrono::milliseconds{1}});
+    check(timed.best_move.has_value(), "timed search retains a legal move");
+    check(timed.stop_reason == muse::SearchStopReason::time_limit,
+          "real-clock smoke test reaches its deadline");
+    check(timed.elapsed < std::chrono::milliseconds{500}, "timed search has bounded elapsed time");
+    check(timed_position == muse::starting_position(),
+          "real-clock interruption restores the exact root position");
+
+    std::cout << "Search tests passed\n";
+    return EXIT_SUCCESS;
+}
