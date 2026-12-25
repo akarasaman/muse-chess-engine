@@ -160,12 +160,14 @@ MatchGameResult play_game(std::size_t pair_number,
             {.max_depth = max_search_ply - 1,
              .node_limit = config.node_limit_per_move,
              .history_aware_repetition = config.history_aware_search,
+             .quiescence_search = config.quiescence_search,
              .repetition_history = config.history_aware_search
                  ? history.positions() : std::vector<Position>{},
              .root_candidate_diagnostics = root_candidate_audit ? &root_diagnostics : nullptr});
 
         auto& stats = result.evaluator_stats[evaluator_index];
         stats.nodes += search_result.nodes;
+        stats.quiescence_nodes += search_result.quiescence_nodes;
         ++stats.searches;
         stats.completed_depth_total += static_cast<std::uint64_t>(
             search_result.completed_depth);
@@ -334,6 +336,7 @@ MatchGameResult play_game(std::size_t pair_number,
                    << ",\"root_score\":" << search_result.score
                    << ",\"completed_depth\":" << search_result.completed_depth
                    << ",\"nodes\":" << search_result.nodes
+                   << ",\"quiescence_nodes\":" << search_result.quiescence_nodes
                    << ",\"elapsed_ns\":" << search_result.elapsed.count()
                    << ",\"stop_reason\":\"" << to_string(search_result.stop_reason) << "\""
                    << ",\"legal_move_count\":" << legal_moves.size()
