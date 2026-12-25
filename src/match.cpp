@@ -213,14 +213,20 @@ MatchGameResult play_game(std::size_t pair_number,
                         history.occurrences(candidate_position) + 1 >= 3;
                     SearchResult candidate_result{};
                     bool searched = target_depth > 0;
+                    std::string diagnostic_error;
                     if (searched) {
-                        candidate_result = search(
-                            position, evaluator,
-                            {.max_depth = target_depth,
-                             .node_limit = config.node_limit_per_move,
-                             .history_aware_repetition = true,
-                             .repetition_history = history.positions(),
-                             .forced_root_move = candidate_move});
+                        try {
+                            candidate_result = search(
+                                position, evaluator,
+                                {.max_depth = target_depth,
+                                 .node_limit = config.node_limit_per_move,
+                                 .history_aware_repetition = true,
+                                 .repetition_history = history.positions(),
+                                 .forced_root_move = candidate_move});
+                        } catch (const std::exception& error) {
+                            searched = false;
+                            diagnostic_error = error.what();
+                        }
                     }
                     const bool exact = searched &&
                         candidate_result.completed_depth == target_depth &&
@@ -233,7 +239,7 @@ MatchGameResult play_game(std::size_t pair_number,
                         << ",\"creates_third_occurrence\":"
                         << (creates_third ? "true" : "false")
                         << ",\"score_status\":\""
-                        << (exact ? "EXACT_FIXED_DEPTH" : (searched ? "INCOMPLETE" : "UNAVAILABLE_NO_COMPLETED_ROOT_DEPTH"))
+                        << (exact ? "EXACT_FIXED_DEPTH" : (searched ? "INCOMPLETE" : (!diagnostic_error.empty() ? "ERROR" : "UNAVAILABLE_NO_COMPLETED_ROOT_DEPTH")))
                         << "\"";
                     if (searched) {
                         *candidate_audit << ",\"score_root_perspective\":" << candidate_result.score
