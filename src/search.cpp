@@ -53,6 +53,7 @@ struct SearchContext {
     std::chrono::steady_clock::time_point deadline;
     bool has_deadline{false};
     std::uint64_t nodes{0};
+    std::uint64_t quiescence_nodes{0};
     std::vector<Position> repetition_path;
     bool aborted{false};
     SearchStopReason reason{SearchStopReason::completed};
@@ -240,7 +241,6 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     if (context.deadline_expired()) {
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
-    result.quiescence_nodes = context.quiescence_nodes;
     result.quiescence_nodes = context.quiescence_nodes;
         result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
