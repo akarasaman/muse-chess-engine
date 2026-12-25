@@ -3,18 +3,47 @@
 #include "muse/evaluation.hpp"
 
 #include <stdexcept>
+#include <unordered_set>
+#include <utility>
 
 namespace muse {
 namespace {
 
-MatchGameResult play_game(std::size_t pair_number, Color a_color,
+struct PreparedPosition {
+    MatchPosition metadata;
+    Position position;
+};
+
+void validate_config(const MatchConfig& config) {
+    if (config.pairs == 0 || config.pairs > 100 ||
+        config.node_limit_per_move == 0 ||
+        config.node_limit_per_move > 10'000'000 ||
+        config.max_plies == 0 || config.max_plies > 1000) {
+        throw std::invalid_argument("Match config is outside supported limits");
+    }
+}
+
+bool same_repetition_identity(const Position& lhs, const Position& rhs) {
+    return lhs.pieces == rhs.pieces &&
+           lhs.side_to_move == rhs.side_to_move &&
+           lhs.castling == rhs.castling &&
+           lhs.en_passant_square == rhs.en_passant_square;
+}
+
+MatchGameResult play_game(std::size_t pair_number,
+                          const MatchPosition& metadata,
+                          const Position& starting_position,
+                          Color a_color,
                           const MatchConfig& config,
                           const Evaluator& evaluator_a,
                           const Evaluator& evaluator_b) {
-    Position position = starting_position();
+    Position position = starting_position;
     GameHistory history(position);
     MatchGameResult result{};
     result.pair_number = pair_number;
+    result.position_id = metadata.id;
+    result.category = metadata.category;
+    result.fen = metadata.fen;
     result.a_color = a_color;
 
     GameAdjudication adjudication = adjudicate_game(position, history);
@@ -61,29 +90,7 @@ MatchGameResult play_game(std::size_t pair_number, Color a_color,
     return result;
 }
 
-} // namespace
-
-MatchSummary run_paired_match(const MatchConfig& config) {
-    if (config.pairs == 0 || config.pairs > 100 ||
-        config.node_limit_per_move == 0 ||
-        config.node_limit_per_move > 10'000'000 ||
-        config.max_plies == 0 || config.max_plies > 1000) {
-        throw std::invalid_argument("Match config is outside supported limits");
-    }
-
-    MaterialEvaluator evaluator_a;
-    MaterialPawnEvaluator evaluator_b;
-    MatchSummary summary;
-    summary.games.reserve(config.pairs * 2);
-
-    for (std::size_t pair = 1; pair <= config.pairs; ++pair) {
-        // The same starting position is played twice with evaluator colors reversed.
-        summary.games.push_back(play_game(pair, Color::white, config,
-                                          evaluator_a, evaluator_b));
-        summary.games.push_back(play_game(pair, Color::black, config,
-                                          evaluator_a, evaluator_b));
-    }
-
+void accumulate_summary(MatchSummary& summary) {
     for (const auto& game : summary.games) {
         switch (game.outcome) {
             case MatchOutcome::a_win: ++summary.a_wins; break;
@@ -92,7 +99,108 @@ MatchSummary run_paired_match(const MatchConfig& config) {
             case MatchOutcome::truncated: ++summary.truncated; break;
         }
     }
+}
+
+MatchSummary run_positions(const MatchConfig& config,
+                           const std::vector<PreparedPosition>& positions) {
+    MaterialEvaluator evaluator_a;
+    MaterialPawnEvaluator evaluator_b;
+    MatchSummary summary;
+    summary.games.reserve(positions.size() * 2);
+
+    for (std::size_t index = 0; index < positions.size(); ++index) {
+        const auto& item = positions[index];
+        const std::size_t pair_number = index + 1;
+        // Both games use the exact same FEN; only evaluator color assignment changes.
+        summary.games.push_back(play_game(pair_number, item.metadata, item.position,
+                                          Color::white, config, evaluator_a, evaluator_b));
+        summary.games.push_back(play_game(pair_number, item.metadata, item.position,
+                                          Color::black, config, evaluator_a, evaluator_b));
+    }
+
+    accumulate_summary(summary);
     return summary;
+}
+
+} // namespace
+
+std::vector<MatchPosition> default_match_suite() {
+    // Fixed, hand-curated positions. These are experimental test positions,
+    // not a statistically sampled or historically verified game database.
+    return {
+        {"opening_start", "opening", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},
+        {"opening_ruy", "opening", "r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 w - - 0 8"},
+        {"opening_qgd", "opening", "rnbqkb1r/ppp2ppp/2n1pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 4 4"},
+        {"opening_sicilian", "opening", "rnbqkb1r/1p2pppp/p2p1n2/2p5/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 1 6"},
+
+        {"middlegame_01", "middlegame", "r2q1rk1/pp2bppp/2n1bn2/2ppp3/2P1P3/2NP1N2/PP1B1PPP/R1BQ1RK1 w - - 0 10"},
+        {"middlegame_02", "middlegame", "r1b2rk1/ppq1bppp/2n1pn2/2pp4/3P4/2P1PN2/PP1NBPPP/R1BQ1RK1 w - - 0 10"},
+        {"middlegame_03", "middlegame", "r3r1k1/ppq2ppp/2n1bn2/2bp4/3P4/2NBPN2/PPQ2PPP/R3R1K1 w - - 0 15"},
+        {"middlegame_04", "middlegame", "2r2rk1/1bq2ppp/p1n1pn2/1p1p4/3P4/1BN1PN2/PPQ2PPP/2RR2K1 w - - 0 18"},
+
+        {"pawn_structure_01", "pawn_structure", "4k3/pp3ppp/2p5/3pP3/3P4/2P5/PP3PPP/4K3 w - - 0 20"},
+        {"pawn_structure_02", "pawn_structure", "4k3/1p3pp1/p1p1p2p/P1PpP3/1P1P4/8/5PPP/4K3 w - - 0 28"},
+        {"pawn_structure_03", "pawn_structure", "4k3/pp4p1/2p1p3/3pPp2/3P1P2/2P5/PP4P1/4K3 w - - 0 24"},
+        {"pawn_structure_04", "pawn_structure", "4k3/1p3pp1/p1p1p2p/2PpP3/1P1P1P2/8/6PP/4K3 b - - 0 31"},
+
+        {"endgame_01", "endgame", "8/5k2/6p1/4p3/4P3/6P1/5K2/8 w - - 0 40"},
+        {"endgame_02", "endgame", "8/8/4k3/3p4/3P4/4K3/8/8 b - - 0 50"},
+        {"endgame_03", "endgame", "8/8/2k5/8/2p5/2K5/8/8 w - - 0 60"},
+        {"endgame_04", "endgame", "8/8/2k5/8/3p4/3K4/8/3R4 w - - 0 45"}
+    };
+}
+
+MatchSummary run_paired_match(const MatchConfig& config) {
+    validate_config(config);
+    const MatchPosition initial{
+        "initial_position", "control",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    };
+    Position position = starting_position();
+    const std::vector<PreparedPosition> positions(
+        config.pairs, PreparedPosition{initial, position});
+    return run_positions(config, positions);
+}
+
+MatchSummary run_paired_match(
+    const MatchConfig& config, const std::vector<MatchPosition>& positions) {
+    validate_config(config);
+    if (positions.empty() || positions.size() > 100 ||
+        config.pairs != positions.size()) {
+        throw std::invalid_argument(
+            "Diverse match config pairs must equal the non-empty position count (maximum 100)");
+    }
+
+    std::unordered_set<std::string> ids;
+    std::vector<PreparedPosition> prepared;
+    prepared.reserve(positions.size());
+
+    for (const auto& metadata : positions) {
+        if (metadata.id.empty() || metadata.category.empty() ||
+            !ids.insert(metadata.id).second) {
+            throw std::invalid_argument("Match position IDs/categories must be non-empty and IDs unique");
+        }
+
+        Position position{};
+        if (!parse_fen(metadata.fen, position) || !is_position_legal(position)) {
+            throw std::invalid_argument("Invalid or structurally inconsistent match FEN: " + metadata.id);
+        }
+
+        Position check_position = position;
+        GameHistory history(position);
+        if (adjudicate_game(check_position, history).terminal()) {
+            throw std::invalid_argument("Match suite position is already terminal: " + metadata.id);
+        }
+
+        for (const auto& previous : prepared) {
+            if (same_repetition_identity(previous.position, position)) {
+                throw std::invalid_argument("Duplicate match suite position: " + metadata.id);
+            }
+        }
+        prepared.push_back({metadata, position});
+    }
+
+    return run_positions(config, prepared);
 }
 
 const char* to_string(MatchOutcome outcome) noexcept {
