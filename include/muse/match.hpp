@@ -24,6 +24,8 @@ struct MatchConfig {
     std::string root_candidate_audit_jsonl_path;
     // Opt-in Phase 2E-B search mode; default preserves the baseline.
     bool history_aware_search{false};
+    // Opt-in root tie-break; requires history-aware search.
+    bool prefer_non_repetition_on_tie{false};
 };
 
 struct MatchPosition {
