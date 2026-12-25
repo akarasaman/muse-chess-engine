@@ -157,6 +157,9 @@ int main() {
               audit_text.find("\"legal_moves_avoiding_immediate_repeat\"") !=
                   std::string::npos,
           "audit records legal move alternatives");
+    check(audit_text.find("\"occurrence_count_after\"") != std::string::npos &&
+              audit_text.find("\"prior_matching_plies\"") != std::string::npos,
+          "audit records occurrence counts and matching ply indices");
     check(audit_text.find("\"prior_matching_plies\":[]") != std::string::npos &&
               audit_text.find("\"cycle_length\":null") != std::string::npos,
           "non-repeating game does not emit a false cycle");
