@@ -33,6 +33,23 @@ bool same_repetition_identity(const Position& lhs, const Position& rhs) noexcept
            lhs.en_passant_square == rhs.en_passant_square;
 }
 
+bool same_move(const Move& lhs, const Move& rhs) noexcept {
+    return lhs.from == rhs.from && lhs.to == rhs.to &&
+           lhs.is_promotion == rhs.is_promotion && lhs.promotion == rhs.promotion;
+}
+
+bool move_creates_third_occurrence(const Position& root, const Move& move,
+                                   const std::vector<Position>& history) {
+    Position child = root;
+    UndoState undo;
+    if (!make_move(child, move, undo)) return false;
+    std::size_t occurrences = 1;
+    for (const Position& previous : history) {
+        if (same_repetition_identity(previous, child) && ++occurrences >= 3) return true;
+    }
+    return false;
+}
+
 Score checked_evaluation(const Evaluator& evaluator, const Position& position) {
     const Score score = evaluator.evaluate(position);
     if (score < -max_static_evaluation_score || score > max_static_evaluation_score) {
@@ -149,7 +166,17 @@ Score negamax(Position& position, SearchContext& context, int depth,
 SearchResult search(Position& position, const Evaluator& evaluator, const SearchLimits& limits) {
     SearchResult result{};
     const Position original = position;
+    std::vector<RootCandidateDiagnostic> internal_root_diagnostics;
+    std::vector<RootCandidateDiagnostic>* root_diagnostics = limits.root_candidate_diagnostics;
+    if (!root_diagnostics && limits.prefer_non_repetition_on_tie) {
+        root_diagnostics = &internal_root_diagnostics;
+    }
     SearchContext context{evaluator, limits};
+
+    if (limits.prefer_non_repetition_on_tie && !limits.history_aware_repetition) {
+        throw std::invalid_argument(
+            "Non-repetition tie-break requires history-aware repetition search");
+    }
 
     if (limits.history_aware_repetition) {
         if (limits.repetition_history.empty() ||
@@ -225,8 +252,8 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
             const Score child = negamax(position, context, depth - 1, 1,
                                         -search_infinity, -alpha_before);
             if (context.aborted) {
-                if (limits.root_candidate_diagnostics) {
-                    limits.root_candidate_diagnostics->push_back({
+                if (root_diagnostics) {
+                    root_diagnostics->push_back({
                         .depth = depth, .move_index = move_index, .move = move,
                         .alpha_before = alpha_before, .beta = search_infinity,
                         .score = 0, .nodes = context.nodes - nodes_before_candidate,
@@ -242,8 +269,8 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
                 iteration_best = move;
             }
             if (score > alpha) alpha = score;
-            if (limits.root_candidate_diagnostics) {
-                limits.root_candidate_diagnostics->push_back({
+            if (root_diagnostics) {
+                root_diagnostics->push_back({
                     .depth = depth, .move_index = move_index, .move = move,
                     .alpha_before = alpha_before, .beta = search_infinity,
                     .score = score, .nodes = context.nodes - nodes_before_candidate,
@@ -263,12 +290,73 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         if (context.nodes == nodes_before) break;
     }
 
+    if (limits.prefer_non_repetition_on_tie && result.completed_depth > 0 &&
+        result.best_move &&
+        move_creates_third_occurrence(position, *result.best_move, limits.repetition_history)) {
+        result.tie_break_attempted = true;
+        result.tie_break_original_move = result.best_move;
+        result.tie_break_completed = true;
+
+        // One aggregate auxiliary budget is shared by every full-window candidate re-search.
+        // It is separate from the ordinary iterative-deepening node budget.
+        SearchLimits tie_limits = limits;
+        tie_limits.node_limit = limits.node_limit == 0 ? 50'000 : limits.node_limit;
+        tie_limits.root_candidate_diagnostics = nullptr;
+        tie_limits.prefer_non_repetition_on_tie = false;
+        tie_limits.forced_root_move.reset();
+        SearchContext tie_context{evaluator, tie_limits};
+        tie_context.has_deadline = tie_limits.time_limit.count() > 0;
+        if (tie_context.has_deadline) {
+            tie_context.deadline = tie_context.started + tie_limits.time_limit;
+        }
+
+        for (const Move& candidate : root_moves) {
+            if (same_move(candidate, *result.best_move)) continue;
+            if (move_creates_third_occurrence(position, candidate, limits.repetition_history)) {
+                continue;
+            }
+
+            const auto& diagnostics = root_diagnostics
+                ? *root_diagnostics : internal_root_diagnostics;
+            const auto diagnostic = std::find_if(
+                diagnostics.begin(), diagnostics.end(),
+                [&](const RootCandidateDiagnostic& item) {
+                    return item.depth == result.completed_depth &&
+                           item.status == RootCandidateScoreStatus::upper_bound &&
+                           same_move(item.move, candidate);
+                });
+            if (diagnostic == diagnostics.end()) continue;
+
+            MoveGuard guard(position, candidate);
+            if (!guard.active()) continue;
+            const Score child = negamax(position, tie_context,
+                                        result.completed_depth - 1, 1,
+                                        -search_infinity, search_infinity);
+            if (tie_context.aborted) {
+                result.tie_break_completed = false;
+                break;
+            }
+            const Score candidate_score = -child;
+            ++result.tie_break_candidates_researched;
+
+            const bool original_still_selected =
+                result.tie_break_original_move && result.best_move &&
+                same_move(*result.best_move, *result.tie_break_original_move);
+            if (candidate_score > result.score ||
+                (candidate_score == result.score && original_still_selected)) {
+                result.best_move = candidate;
+                result.score = candidate_score;
+            }
+        }
+        result.tie_break_nodes = tie_context.nodes;
+    }
+
     if (context.aborted) {
         result.stop_reason = context.reason;
     } else {
         result.stop_reason = SearchStopReason::depth_limit;
     }
-    result.nodes = context.nodes;
+    result.nodes = context.nodes + result.tie_break_nodes;
     result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
         context.now() - context.started);
     assert(position == original);

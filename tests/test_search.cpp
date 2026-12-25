@@ -24,6 +24,21 @@ public:
     muse::Score evaluate(const muse::Position&) const override { return -100; }
 };
 
+class RepetitionOnlyZeroEvaluator final : public muse::Evaluator {
+public:
+    explicit RepetitionOnlyZeroEvaluator(const muse::Position& repeated_child)
+        : repeated_child_(repeated_child) {}
+    muse::Score evaluate(const muse::Position& position) const override {
+        const bool repeated = position.pieces == repeated_child_.pieces &&
+                              position.side_to_move == repeated_child_.side_to_move &&
+                              position.castling == repeated_child_.castling &&
+                              position.en_passant_square == repeated_child_.en_passant_square;
+        return repeated ? 0 : 100;
+    }
+private:
+    const muse::Position& repeated_child_;
+};
+
 class OutOfRangeAfterRootEvaluator final : public muse::Evaluator {
 public:
     muse::Score evaluate(const muse::Position&) const override {
@@ -383,5 +398,66 @@ int main() {
           "forced-root search rejects a move that is not legal at the root");
 
     std::cout << "Search tests passed\n";
+    // Synthetic history: the first generated move creates a third occurrence.
+    auto tie_root = muse::starting_position();
+    const auto tie_moves = muse::generate_legal_moves(tie_root);
+    check(tie_moves.size() > 1, "tie-break fixture has multiple legal root moves");
+    auto repeated_child = tie_root;
+    muse::UndoState repeated_undo;
+    check(muse::make_move(repeated_child, tie_moves.front(), repeated_undo),
+          "tie-break fixture repetition move applies");
+    const std::vector<muse::Position> tie_history{
+        repeated_child, repeated_child, tie_root};
+
+    auto tie_baseline_position = tie_root;
+    const auto tie_baseline = muse::search(
+        tie_baseline_position, zero,
+        {.max_depth=2, .history_aware_repetition=true,
+         .repetition_history=tie_history});
+    check(tie_baseline.best_move == tie_moves.front() && tie_baseline.score == 0,
+          "baseline retains first generated third-occurrence move on an equal score");
+
+    auto tie_enabled_position = tie_root;
+    const auto tie_enabled = muse::search(
+        tie_enabled_position, zero,
+        {.max_depth=2, .history_aware_repetition=true,
+         .repetition_history=tie_history,
+         .prefer_non_repetition_on_tie=true});
+    check(tie_enabled.tie_break_attempted && tie_enabled.tie_break_completed,
+          "non-repetition tie-break runs and completes after a repetition best move");
+    check(tie_enabled.best_move == tie_moves[1] && tie_enabled.score == 0,
+          "non-repeating exact-score candidate replaces the repetition move");
+    check(tie_enabled.tie_break_candidates_researched > 0 &&
+              tie_enabled.tie_break_nodes <= 50'000,
+          "tie-break shares one bounded auxiliary node budget");
+    check(tie_enabled.nodes > tie_baseline.nodes,
+          "auxiliary full-window search nodes are included in reported node total");
+    check(tie_enabled_position == tie_root,
+          "tie-break search restores the exact root position");
+
+    RepetitionOnlyZeroEvaluator repetition_only_zero(repeated_child);
+    auto protected_position = tie_root;
+    const auto protected_result = muse::search(
+        protected_position, repetition_only_zero,
+        {.max_depth=2, .history_aware_repetition=true,
+         .repetition_history=tie_history,
+         .prefer_non_repetition_on_tie=true});
+    check(protected_result.best_move == tie_moves.front() &&
+              protected_result.score == 0,
+          "a lower-scoring non-repetition move never displaces the repetition draw");
+
+    auto tie_interrupted_position = tie_root;
+    const auto tie_interrupted = muse::search(
+        tie_interrupted_position, zero,
+        {.max_depth=2, .node_limit=100,
+         .history_aware_repetition=true,
+         .repetition_history=tie_history,
+         .prefer_non_repetition_on_tie=true});
+    check(tie_interrupted.tie_break_attempted &&
+              tie_interrupted.tie_break_nodes <= 100,
+          "tie-break auxiliary search respects its aggregate node budget");
+    check(tie_interrupted_position == tie_root,
+          "interrupted tie-break restores the exact root position");
+
     return EXIT_SUCCESS;
 }

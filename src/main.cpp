@@ -135,6 +135,8 @@ void append_audit_metadata(const muse::MatchConfig& config,
                << ",\"runtime_environment\":\"" << runtime_environment() << "\""
                << ",\"search_mode\":\""
                << (config.history_aware_search ? "history_aware" : "baseline") << "\""
+               << ",\"prefer_non_repetition_on_tie\":"
+               << (config.prefer_non_repetition_on_tie ? "true" : "false")
                << ",\"games_per_minute_including_diagnostics\":" << games_per_minute
                << "}\n";
         output.flush();
@@ -172,7 +174,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search]\n";
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--prefer-non-repetition-on-tie]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -195,6 +197,11 @@ bool parse_match_options(int argc, char** argv, int first,
         const std::string_view option(argv[index]);
         if (option == "--history-aware-search" && allow_audit) {
             config.history_aware_search = true;
+            ++index;
+            continue;
+        }
+        if (option == "--prefer-non-repetition-on-tie" && allow_audit) {
+            config.prefer_non_repetition_on_tie = true;
             ++index;
             continue;
         }
@@ -273,6 +280,7 @@ int run_match(const muse::MatchConfig& config,
               << "nodes_per_move=" << config.node_limit_per_move << '\n'
               << "max_plies=" << config.max_plies << '\n'
               << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
+              << "prefer_non_repetition_on_tie=" << (config.prefer_non_repetition_on_tie ? "true" : "false") << '\n'
               << "candidate_audit_enabled=" << (!config.candidate_audit_jsonl_path.empty() ? "true" : "false") << '\n'
               << "evaluator_a=material\n"
               << "evaluator_b=material-pawn\n";

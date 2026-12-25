@@ -162,7 +162,8 @@ MatchGameResult play_game(std::size_t pair_number,
              .history_aware_repetition = config.history_aware_search,
              .repetition_history = config.history_aware_search
                  ? history.positions() : std::vector<Position>{},
-             .root_candidate_diagnostics = root_candidate_audit ? &root_diagnostics : nullptr});
+             .root_candidate_diagnostics = root_candidate_audit ? &root_diagnostics : nullptr,
+             .prefer_non_repetition_on_tie = config.prefer_non_repetition_on_tie});
 
         auto& stats = result.evaluator_stats[evaluator_index];
         stats.nodes += search_result.nodes;
@@ -176,6 +177,23 @@ MatchGameResult play_game(std::size_t pair_number,
         }
 
         const std::string chosen_move = move_to_uci(*search_result.best_move);
+        if (audit && search_result.tie_break_attempted) {
+            *audit << "{\"event\":\"tie_break\""
+                   << ",\"game_id\":\"" << make_game_id(pair_number, a_color) << "\""
+                   << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
+                   << ",\"ply\":" << result.plies + 1
+                   << ",\"root_fen\":\"" << json_escape(to_fen(position)) << "\""
+                   << ",\"original_move\":\""
+                   << move_to_uci(*search_result.tie_break_original_move) << "\""
+                   << ",\"selected_move\":\"" << chosen_move << "\""
+                   << ",\"score\":" << search_result.score
+                   << ",\"candidates_researched\":" << search_result.tie_break_candidates_researched
+                   << ",\"auxiliary_nodes\":" << search_result.tie_break_nodes
+                   << ",\"completed\":" << (search_result.tie_break_completed ? "true" : "false")
+                   << "}\n";
+            audit->flush();
+            if (!*audit) throw std::runtime_error("Failed writing tie-break audit JSONL");
+        }
         if (root_candidate_audit && config.history_aware_search) {
             Position selected_position = position;
             UndoState selected_undo;
@@ -473,6 +491,9 @@ MatchSummary run_paired_match(const MatchConfig& config) {
     if (!config.candidate_audit_jsonl_path.empty() && !config.history_aware_search) {
         throw std::invalid_argument("Candidate audit requires --history-aware-search");
     }
+    if (config.prefer_non_repetition_on_tie && !config.history_aware_search) {
+        throw std::invalid_argument("Non-repetition tie-break requires --history-aware-search");
+    }
     auto audit = open_audit(config.audit_jsonl_path, "audit JSONL path");
     auto candidate_audit = open_audit(config.candidate_audit_jsonl_path, "candidate audit JSONL path");
     auto root_candidate_audit = open_audit(config.root_candidate_audit_jsonl_path, "root candidate audit JSONL path");
@@ -522,6 +543,9 @@ MatchSummary run_paired_match(
 
     if (!config.candidate_audit_jsonl_path.empty() && !config.history_aware_search) {
         throw std::invalid_argument("Candidate audit requires --history-aware-search");
+    }
+    if (config.prefer_non_repetition_on_tie && !config.history_aware_search) {
+        throw std::invalid_argument("Non-repetition tie-break requires --history-aware-search");
     }
     auto audit = open_audit(config.audit_jsonl_path, "audit JSONL path");
     auto candidate_audit = open_audit(config.candidate_audit_jsonl_path, "candidate audit JSONL path");
