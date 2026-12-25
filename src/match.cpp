@@ -218,6 +218,9 @@ MatchGameResult play_game(std::size_t pair_number,
     if (audit) {
         const auto matching_plies = history.matching_plies(position);
         const bool repetition_end = adjudication.reason == GameEndReason::threefold_repetition;
+        const char* outcome_name = adjudication.reason == GameEndReason::ply_limit
+            ? "truncated" : (!adjudication.winner ? "draw"
+                : (*adjudication.winner == a_color ? "A_win" : "B_win"));
         const std::size_t cycle_length = repetition_end && matching_plies.size() >= 2
             ? matching_plies.back() - matching_plies[matching_plies.size() - 2] : 0;
         *audit << "{\"event\":\"game_end\""
@@ -225,6 +228,7 @@ MatchGameResult play_game(std::size_t pair_number,
                << ",\"pair_id\":" << pair_number
                << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
                << ",\"end_reason\":\"" << to_string(adjudication.reason) << "\""
+               << ",\"outcome\":\"" << outcome_name << "\""
                << ",\"plies\":" << result.plies
                << ",\"repeated_position_fen\":";
         if (repetition_end) *audit << "\"" << json_escape(to_fen(position)) << "\"";
