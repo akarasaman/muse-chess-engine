@@ -120,7 +120,8 @@ MatchGameResult play_game(std::size_t pair_number,
                           const Evaluator& evaluator_a,
                           const Evaluator& evaluator_b,
                           std::ostream* audit,
-                          std::ostream* candidate_audit) {
+                          std::ostream* candidate_audit,
+                          std::ostream* root_candidate_audit) {
     Position position = starting_position;
     GameHistory history(position);
     MatchGameResult result{};
@@ -153,13 +154,15 @@ MatchGameResult play_game(std::size_t pair_number,
                 }
             }
         }
+        std::vector<RootCandidateDiagnostic> root_diagnostics;
         const SearchResult search_result = search(
             position, evaluator,
             {.max_depth = max_search_ply - 1,
              .node_limit = config.node_limit_per_move,
              .history_aware_repetition = config.history_aware_search,
              .repetition_history = config.history_aware_search
-                 ? history.positions() : std::vector<Position>{}});
+                 ? history.positions() : std::vector<Position>{},
+             .root_candidate_diagnostics = root_candidate_audit ? &root_diagnostics : nullptr});
 
         auto& stats = result.evaluator_stats[evaluator_index];
         stats.nodes += search_result.nodes;
@@ -173,6 +176,40 @@ MatchGameResult play_game(std::size_t pair_number,
         }
 
         const std::string chosen_move = move_to_uci(*search_result.best_move);
+        if (root_candidate_audit && config.history_aware_search) {
+            Position selected_position = position;
+            UndoState selected_undo;
+            if (!make_move(selected_position, *search_result.best_move, selected_undo)) {
+                throw std::runtime_error("Unable to inspect selected root move for root-bound audit");
+            }
+            if (history.occurrences(selected_position) + 1 >= 3) {
+                for (const auto& diagnostic : root_diagnostics) {
+                    const char* status = diagnostic.status == RootCandidateScoreStatus::exact
+                        ? "EXACT" : (diagnostic.status == RootCandidateScoreStatus::upper_bound
+                            ? "UPPER_BOUND" : "INCOMPLETE");
+                    *root_candidate_audit << "{"event":"root_candidate""
+                        << ","game_id":"" << make_game_id(pair_number, a_color) << """
+                        << ","position_id":"" << json_escape(metadata.id) << """
+                        << ","ply":" << result.plies + 1
+                        << ","root_fen":"" << json_escape(to_fen(position)) << """
+                        << ","depth":" << diagnostic.depth
+                        << ","move_index":" << diagnostic.move_index
+                        << ","move":"" << move_to_uci(diagnostic.move) << """
+                        << ","alpha_before":" << diagnostic.alpha_before
+                        << ","beta":" << diagnostic.beta
+                        << ","score":";
+                    if (diagnostic.status == RootCandidateScoreStatus::incomplete) *root_candidate_audit << "null";
+                    else *root_candidate_audit << diagnostic.score;
+                    *root_candidate_audit << ","nodes":" << diagnostic.nodes
+                        << ","score_status":"" << status << """
+                        << ","became_best":" << (diagnostic.became_best ? "true" : "false")
+                        << "}\n";
+                }
+                root_candidate_audit->flush();
+                if (!*root_candidate_audit) throw std::runtime_error("Failed writing root-candidate diagnostic JSONL");
+            }
+        }
+
         if (candidate_audit && config.history_aware_search) {
             Position selected_position = position;
             UndoState selected_undo;
@@ -375,7 +412,8 @@ void accumulate_summary(MatchSummary& summary) {
 MatchSummary run_positions(const MatchConfig& config,
                            const std::vector<PreparedPosition>& positions,
                            std::ostream* audit,
-                           std::ostream* candidate_audit) {
+                           std::ostream* candidate_audit,
+                           std::ostream* root_candidate_audit) {
     MaterialEvaluator evaluator_a;
     MaterialPawnEvaluator evaluator_b;
     MatchSummary summary;
@@ -386,9 +424,9 @@ MatchSummary run_positions(const MatchConfig& config,
         const std::size_t pair_number = index + 1;
         // Both games use the exact same FEN; only evaluator color assignment changes.
         summary.games.push_back(play_game(pair_number, item.metadata, item.position,
-                                          Color::white, config, evaluator_a, evaluator_b, audit, candidate_audit));
+                                          Color::white, config, evaluator_a, evaluator_b, audit, candidate_audit, root_candidate_audit));
         summary.games.push_back(play_game(pair_number, item.metadata, item.position,
-                                          Color::black, config, evaluator_a, evaluator_b, audit, candidate_audit));
+                                          Color::black, config, evaluator_a, evaluator_b, audit, candidate_audit, root_candidate_audit));
     }
 
     accumulate_summary(summary);
@@ -437,7 +475,11 @@ MatchSummary run_paired_match(const MatchConfig& config) {
     }
     auto audit = open_audit(config.audit_jsonl_path, "audit JSONL path");
     auto candidate_audit = open_audit(config.candidate_audit_jsonl_path, "candidate audit JSONL path");
-    return run_positions(config, positions, audit.get(), candidate_audit.get());
+    auto root_candidate_audit = open_audit(config.root_candidate_audit_jsonl_path, "root candidate audit JSONL path");
+    if (!config.root_candidate_audit_jsonl_path.empty() && !config.history_aware_search) {
+        throw std::invalid_argument("Root candidate audit requires --history-aware-search");
+    }
+    return run_positions(config, positions, audit.get(), candidate_audit.get(), root_candidate_audit.get());
 }
 
 MatchSummary run_paired_match(
@@ -483,7 +525,11 @@ MatchSummary run_paired_match(
     }
     auto audit = open_audit(config.audit_jsonl_path, "audit JSONL path");
     auto candidate_audit = open_audit(config.candidate_audit_jsonl_path, "candidate audit JSONL path");
-    return run_positions(config, prepared, audit.get(), candidate_audit.get());
+    auto root_candidate_audit = open_audit(config.root_candidate_audit_jsonl_path, "root candidate audit JSONL path");
+    if (!config.root_candidate_audit_jsonl_path.empty() && !config.history_aware_search) {
+        throw std::invalid_argument("Root candidate audit requires --history-aware-search");
+    }
+    return run_positions(config, prepared, audit.get(), candidate_audit.get(), root_candidate_audit.get());
 }
 
 const char* to_string(MatchOutcome outcome) noexcept {
