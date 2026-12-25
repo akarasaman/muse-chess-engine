@@ -206,9 +206,9 @@ int main() {
     check(candidate_enabled.games.size() == audit_baseline.games.size(),
           "candidate diagnostics preserve game count");
     for (std::size_t game = 0; game < audit_baseline.games.size(); ++game) {
-        check(candidate_enabled.games[game].moves_uci == audit_baseline.games[game].moves_uci,
+        check(candidate_enabled.games[game].moves_uci == history_aware_smoke.games[game].moves_uci,
               "candidate diagnostics do not feed back into ordinary move choice");
-        check(candidate_enabled.games[game].outcome == audit_baseline.games[game].outcome,
+        check(candidate_enabled.games[game].outcome == history_aware_smoke.games[game].outcome,
               "candidate diagnostics preserve ordinary game outcomes");
     }
     check(std::filesystem::exists(candidate_path),
