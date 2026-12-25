@@ -1,3 +1,4 @@
+#include "muse/match.hpp"
 #include "muse/rules.hpp"
 #include "muse/search.hpp"
 
@@ -131,7 +132,8 @@ void print_usage(const char* executable) {
     std::cout << "MUSE CHESS ENGINE\n"
               << "Usage:\n"
               << "  " << executable << " --perft <depth>\n"
-              << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n";
+              << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
+              << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -139,6 +141,27 @@ bool parse_depth(const char* text, int& depth, int maximum) {
     const auto parsed = std::from_chars(value.data(), value.data() + value.size(), depth);
     return parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size() &&
            depth >= 1 && depth <= maximum;
+}
+
+bool parse_positive_u64(const char* text, std::uint64_t& value) {
+    const std::string_view input(text);
+    const auto parsed = std::from_chars(input.data(), input.data() + input.size(), value);
+    return parsed.ec == std::errc{} && parsed.ptr == input.data() + input.size() &&
+           value > 0;
+}
+
+void print_match_stats(const char* prefix, const muse::EvaluatorMatchStats& stats) {
+    const double seconds = std::chrono::duration<double>(stats.elapsed).count();
+    const double nps = seconds > 0.0 ? static_cast<double>(stats.nodes) / seconds : 0.0;
+    const double mean_depth = stats.searches > 0
+        ? static_cast<double>(stats.completed_depth_total) /
+              static_cast<double>(stats.searches)
+        : 0.0;
+    std::cout << prefix << "_nodes=" << stats.nodes << '\n'
+              << prefix << "_elapsed_ns=" << stats.elapsed.count() << '\n'
+              << prefix << "_nps=" << nps << '\n'
+              << prefix << "_searches=" << stats.searches << '\n'
+              << prefix << "_mean_completed_depth=" << mean_depth << '\n';
 }
 }
 
@@ -221,6 +244,74 @@ int main(int argc, char** argv) {
                   << "best_move=" << (result.best_move ? move_name(*result.best_move) : "none") << '\n';
         print_environment();
         return 0;
+    }
+
+    if (command == "--match") {
+        if (argc < 3 || argc > 7) {
+            print_usage(argv[0]);
+            return 2;
+        }
+
+        std::uint64_t pairs = 0;
+        if (!parse_positive_u64(argv[2], pairs) || pairs > 100) {
+            std::cerr << "Match pairs must be an integer from 1 to 100.\n";
+            return 2;
+        }
+        muse::MatchConfig config;
+        config.pairs = static_cast<std::size_t>(pairs);
+        for (int index = 3; index < argc;) {
+            const std::string_view option(argv[index]);
+            if (index + 1 >= argc) {
+                std::cerr << "Missing value for match option.\n";
+                return 2;
+            }
+            std::uint64_t value = 0;
+            if (!parse_positive_u64(argv[index + 1], value)) {
+                std::cerr << "Match option values must be positive integers.\n";
+                return 2;
+            }
+            if (option == "--nodes-per-move" && value <= 10'000'000) {
+                config.node_limit_per_move = value;
+            } else if (option == "--max-plies" && value <= 1000) {
+                config.max_plies = static_cast<std::size_t>(value);
+            } else {
+                std::cerr << "Unknown or out-of-range match option: " << option << '\n';
+                return 2;
+            }
+            index += 2;
+        }
+
+        try {
+            const auto summary = muse::run_paired_match(config);
+            std::cout << "benchmark=paired_match\n"
+                      << "pairs=" << config.pairs << '\n'
+                      << "games=" << summary.games.size() << '\n'
+                      << "nodes_per_move=" << config.node_limit_per_move << '\n'
+                      << "max_plies=" << config.max_plies << '\n'
+                      << "evaluator_a=material\n"
+                      << "evaluator_b=material-pawn\n";
+            for (std::size_t index = 0; index < summary.games.size(); ++index) {
+                const auto& game = summary.games[index];
+                const std::string prefix = "game_" + std::to_string(index + 1) + "_";
+                std::cout << prefix << "pair=" << game.pair_number << '\n'
+                          << prefix << "a_color="
+                          << (game.a_color == muse::Color::white ? "white" : "black") << '\n'
+                          << prefix << "outcome=" << muse::to_string(game.outcome) << '\n'
+                          << prefix << "end_reason=" << muse::to_string(game.adjudication.reason) << '\n'
+                          << prefix << "plies=" << game.plies << '\n';
+                print_match_stats((prefix + "a").c_str(), game.evaluator_stats[0]);
+                print_match_stats((prefix + "b").c_str(), game.evaluator_stats[1]);
+            }
+            std::cout << "a_wins=" << summary.a_wins << '\n'
+                      << "b_wins=" << summary.b_wins << '\n'
+                      << "draws=" << summary.draws << '\n'
+                      << "truncated=" << summary.truncated << '\n';
+            print_environment();
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Match failed: " << error.what() << '\n';
+            return 1;
+        }
     }
 
     print_usage(argv[0]);
