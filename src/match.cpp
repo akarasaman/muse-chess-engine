@@ -42,7 +42,7 @@ std::string json_escape(std::string_view value) {
             case '\\': out << "\\\"; break;
             case '\b': out << "\\b"; break;
             case '\f': out << "\\f"; break;
-            case '\n': out << "\\n"; break;
+            case '\n': out << "\n"; break;
             case '\r': out << "\\r"; break;
             case '\t': out << "\\t"; break;
             default:
@@ -200,7 +200,7 @@ MatchGameResult play_game(std::size_t pair_number,
                     << ",\"target_depth\":" << target_depth
                     << ",\"history_fens\":";
                 write_fen_array(*candidate_audit, history.positions());
-                *candidate_audit << "}\\n";
+                *candidate_audit << "}\n";
 
                 const auto candidates = generate_legal_moves(position);
                 for (const Move& candidate_move : candidates) {
@@ -246,7 +246,7 @@ MatchGameResult play_game(std::size_t pair_number,
                             << ",\"completed_depth\":0,\"nodes\":0,\"elapsed_ns\":0"
                             << ",\"stop_reason\":\"not_run\"";
                     }
-                    *candidate_audit << "}\\n";
+                    *candidate_audit << "}\n";
                 }
                 candidate_audit->flush();
                 if (!*candidate_audit) {
