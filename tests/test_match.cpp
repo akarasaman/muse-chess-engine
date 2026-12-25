@@ -3,7 +3,11 @@
 #include "muse/rules.hpp"
 
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
+#include <sstream>
 #include <set>
 #include <stdexcept>
 
@@ -104,6 +108,61 @@ int main() {
                   black_a.a_color == Color::black,
               "paired games use identical FENs and reverse evaluator colors");
     }
+
+    // Auditing is opt-in and must not alter the search or selected move sequence.
+    const auto audit_path = std::filesystem::temp_directory_path() /
+                            "muse_match_audit_test.jsonl";
+    std::filesystem::remove(audit_path);
+    MatchConfig audit_config{
+        .pairs = 1,
+        .node_limit_per_move = 1,
+        .max_plies = 2
+    };
+    const std::vector<MatchPosition> audit_suite{suite.front()};
+    const MatchSummary audit_baseline = run_paired_match(audit_config, audit_suite);
+    audit_config.audit_jsonl_path = audit_path.string();
+    const MatchSummary audit_enabled = run_paired_match(audit_config, audit_suite);
+    check(audit_baseline.games.size() == audit_enabled.games.size(),
+          "audit on/off preserves game count");
+    for (std::size_t game = 0; game < audit_baseline.games.size(); ++game) {
+        check(audit_baseline.games[game].moves_uci == audit_enabled.games[game].moves_uci,
+              "audit on/off preserves every selected UCI move");
+        check(audit_baseline.games[game].outcome == audit_enabled.games[game].outcome &&
+                  audit_baseline.games[game].adjudication.reason ==
+                      audit_enabled.games[game].adjudication.reason,
+              "audit on/off preserves final outcomes and adjudication");
+        check(audit_baseline.games[game].evaluator_stats[0].nodes ==
+                  audit_enabled.games[game].evaluator_stats[0].nodes &&
+                  audit_baseline.games[game].evaluator_stats[1].nodes ==
+                  audit_enabled.games[game].evaluator_stats[1].nodes,
+              "audit on/off preserves search node decisions");
+    }
+
+    std::ifstream audit_input(audit_path);
+    check(static_cast<bool>(audit_input), "audit JSONL file is created");
+    const std::string audit_text(
+        (std::istreambuf_iterator<char>(audit_input)),
+        std::istreambuf_iterator<char>());
+    check(audit_text.find("\\\"event\\\":\\\"ply\\\"") != std::string::npos,
+          "audit emits per-ply JSONL records");
+    check(audit_text.find("\\\"fen_before\\\"") != std::string::npos &&
+              audit_text.find("\\\"fen_after\\\"") != std::string::npos,
+          "audit includes exact before and after FEN fields");
+    check(audit_text.find("\\\"chosen_move\\\"") != std::string::npos &&
+              audit_text.find("\\\"evaluator\\\"") != std::string::npos &&
+              audit_text.find("\\\"root_score\\\"") != std::string::npos &&
+              audit_text.find("\\\"stop_reason\\\"") != std::string::npos,
+          "audit includes move, evaluator, and search metrics");
+    check(audit_text.find("\\\"legal_move_count\\\"") != std::string::npos &&
+              audit_text.find("\\\"legal_moves_avoiding_immediate_repeat\\\"") !=
+                  std::string::npos,
+          "audit records legal move alternatives");
+    check(audit_text.find("\\\"prior_matching_plies\\\":[]") != std::string::npos &&
+              audit_text.find("\\\"cycle_length\\\":null") != std::string::npos,
+          "non-repeating game does not emit a false cycle");
+    check(audit_text.find("\\\"event\\\":\\\"game_end\\\"") != std::string::npos,
+          "audit emits a game-end adjudication record");
+    std::filesystem::remove(audit_path);
 
     bool rejected = false;
     try {
