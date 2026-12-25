@@ -168,6 +168,30 @@ int main() {
     check(alpha_beta.score == reference_best, "Alpha-Beta score matches unpruned reference");
     check(alpha_beta.best_move == reference_move, "Alpha-Beta move matches deterministic reference");
 
+    // Root diagnostics classify shared-alpha fail-low returns as upper bounds.
+    std::vector<muse::RootCandidateDiagnostic> root_trace;
+    auto traced_position = comparison_position;
+    const auto traced = muse::search(
+        traced_position, material,
+        {.max_depth=2, .root_candidate_diagnostics=&root_trace});
+    check(traced.best_move == alpha_beta.best_move && traced.score == alpha_beta.score &&
+              traced.nodes == alpha_beta.nodes,
+          "root diagnostics do not change search result or node count");
+    check(!root_trace.empty(), "root diagnostics capture candidate records");
+    bool saw_upper_bound = false;
+    bool saw_exact = false;
+    for (const auto& item : root_trace) {
+        saw_upper_bound = saw_upper_bound ||
+            item.status == muse::RootCandidateScoreStatus::upper_bound;
+        saw_exact = saw_exact || item.status == muse::RootCandidateScoreStatus::exact;
+        if (item.status == muse::RootCandidateScoreStatus::upper_bound) {
+            check(item.score <= item.alpha_before,
+                  "upper-bound candidate did not exceed its original alpha");
+        }
+    }
+    check(saw_exact && saw_upper_bound,
+          "root trace distinguishes exact improvements from shared-alpha upper bounds");
+
     // Exact history-aware repetition: one prior occurrence plus the current search
     // node is only the second occurrence; two prior occurrences plus the current
     // search node is the third occurrence and therefore a draw.
