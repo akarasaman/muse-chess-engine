@@ -128,10 +128,10 @@ void print_environment() {
 }
 
 void print_usage(const char* executable) {
-    std::cout << "MUSE CHESS ENGINE Phase 1\n"
+    std::cout << "MUSE CHESS ENGINE\n"
               << "Usage:\n"
               << "  " << executable << " --perft <depth>\n"
-              << "  " << executable << " --search <depth>\n";
+              << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -143,14 +143,18 @@ bool parse_depth(const char* text, int& depth, int maximum) {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
+    if (argc == 1) {
         print_usage(argv[0]);
-        return argc == 1 ? 0 : 2;
+        return 0;
     }
 
-    int depth = 0;
     const std::string_view command(argv[1]);
     if (command == "--perft") {
+        if (argc != 3) {
+            print_usage(argv[0]);
+            return 2;
+        }
+        int depth = 0;
         if (!parse_depth(argv[2], depth, 10)) {
             std::cerr << "Perft depth must be an integer from 1 to 10.\n";
             return 2;
@@ -168,17 +172,44 @@ int main(int argc, char** argv) {
     }
 
     if (command == "--search") {
+        if (argc != 3 && argc != 5) {
+            print_usage(argv[0]);
+            return 2;
+        }
+
+        int depth = 0;
         if (!parse_depth(argv[2], depth, muse::max_search_ply - 1)) {
             std::cerr << "Search depth must be an integer from 1 to 127.\n";
             return 2;
         }
+
+        std::string_view evaluator_name = "material";
+        if (argc == 5) {
+            if (std::string_view(argv[3]) != "--evaluator") {
+                print_usage(argv[0]);
+                return 2;
+            }
+            evaluator_name = argv[4];
+            if (evaluator_name != "material" && evaluator_name != "material-pawn") {
+                std::cerr << "Evaluator must be 'material' or 'material-pawn'.\n";
+                return 2;
+            }
+        }
+
         auto position = muse::starting_position();
-        muse::MaterialEvaluator evaluator;
+        muse::MaterialEvaluator material_evaluator;
+        muse::MaterialPawnEvaluator material_pawn_evaluator;
+        const muse::Evaluator& evaluator =
+            evaluator_name == "material-pawn"
+                ? static_cast<const muse::Evaluator&>(material_pawn_evaluator)
+                : static_cast<const muse::Evaluator&>(material_evaluator);
+
         const auto result = muse::search(position, evaluator, {.max_depth = depth});
         const double seconds = std::chrono::duration<double>(result.elapsed).count();
         const double elapsed_ms = static_cast<double>(result.elapsed.count()) / 1'000'000.0;
         const double nps = seconds > 0.0 ? static_cast<double>(result.nodes) / seconds : 0.0;
         std::cout << "benchmark=search\nposition=starting_position\n"
+                  << "evaluator=" << evaluator_name << '\n'
                   << "requested_depth=" << depth << '\n'
                   << "completed_depth=" << result.completed_depth << '\n'
                   << "nodes=" << result.nodes << '\n'
