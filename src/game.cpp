@@ -36,7 +36,11 @@ void GameHistory::record(const Position& position) {
 }
 
 std::size_t GameHistory::occurrences(const Position& position) const noexcept {
-    return matching_plies(position).size();
+    return static_cast<std::size_t>(std::count_if(
+        positions_.begin(), positions_.end(),
+        [&position](const Position& candidate) {
+            return same_repetition_position(candidate, position);
+        }));
 }
 
 std::vector<std::size_t> GameHistory::matching_plies(const Position& position) const {
