@@ -517,6 +517,55 @@ int main() {
     check(qs_limited_position == qs_limited_original,
           "quiescence node-limit interruption restores the exact root position");
 
+
+    // Stalemate at the quiescence boundary is a draw, not a stand-pat evaluation.
+    muse::Position horizon_stalemate;
+    check(muse::parse_fen("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", horizon_stalemate),
+          "quiescence stalemate-in-one FEN parses");
+    const auto stalemate_moves = muse::generate_legal_moves(horizon_stalemate);
+    const auto stalemating_move = std::find_if(stalemate_moves.begin(), stalemate_moves.end(),
+        [](const muse::Move& move) { return move.from == 46 && move.to == 53; });
+    check(stalemating_move != stalemate_moves.end(), "stalemating queen move is legal");
+    const auto stalemate_qs = muse::search(
+        horizon_stalemate, zero,
+        {.max_depth=1, .quiescence_search=true, .forced_root_move=*stalemating_move});
+    check(stalemate_qs.score == 0,
+          "quiescence detects stalemate before stand-pat evaluation");
+
+    // Evaluator exceptions inside QS propagate while every move is restored.
+    OutOfRangeAfterRootEvaluator qs_throwing_evaluator;
+    auto qs_throwing_position = muse::starting_position();
+    const auto qs_throwing_original = qs_throwing_position;
+    bool qs_exception_observed = false;
+    try {
+        (void)muse::search(qs_throwing_position, qs_throwing_evaluator,
+                           {.max_depth=1, .quiescence_search=true});
+    } catch (const std::out_of_range&) {
+        qs_exception_observed = true;
+    }
+    check(qs_exception_observed, "quiescence evaluator exception propagates");
+    check(qs_throwing_position == qs_throwing_original,
+          "quiescence evaluator exception restores the exact root position");
+
+    // An injected clock expires on the first QS node, using the same global deadline.
+    int qs_clock_calls = 0;
+    const auto qs_clock = [&qs_clock_calls] {
+        ++qs_clock_calls;
+        return std::chrono::steady_clock::time_point{} +
+               (qs_clock_calls >= 4 ? std::chrono::milliseconds{2}
+                                    : std::chrono::milliseconds{0});
+    };
+    auto qs_timed_position = muse::starting_position();
+    const auto qs_timed_original = qs_timed_position;
+    const auto qs_timed = muse::search(
+        qs_timed_position, zero,
+        {.max_depth=1, .time_limit=std::chrono::milliseconds{1},
+         .clock_now=qs_clock, .quiescence_search=true});
+    check(qs_timed.stop_reason == muse::SearchStopReason::time_limit,
+          "quiescence observes the existing search deadline");
+    check(qs_timed_position == qs_timed_original,
+          "quiescence deadline interruption restores the exact root position");
+
     std::cout << "Search tests passed\n";
     return EXIT_SUCCESS;
 }
