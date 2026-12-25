@@ -57,3 +57,7 @@ add_test(NAME muse-rules-tests COMMAND muse-rules-tests)
 add_executable(muse-attacks-tests tests/test_attacks.cpp)
 target_link_libraries(muse-attacks-tests PRIVATE muse_engine)
 add_test(NAME muse-attacks-tests COMMAND muse-attacks-tests)
+
+add_executable(muse-evaluation-tests tests/test_evaluation.cpp)
+target_link_libraries(muse-evaluation-tests PRIVATE muse_engine)
+add_test(NAME muse-evaluation-tests COMMAND muse-evaluation-tests)
