@@ -167,7 +167,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--history-aware-search]\n";
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--history-aware-search]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -201,6 +201,15 @@ bool parse_match_options(int argc, char** argv, int first,
             config.audit_jsonl_path = argv[index + 1];
             if (config.audit_jsonl_path.empty()) {
                 std::cerr << "Audit JSONL path must not be empty.\n";
+                return false;
+            }
+            index += 2;
+            continue;
+        }
+        if (option == "--candidate-audit-jsonl" && allow_audit) {
+            config.candidate_audit_jsonl_path = argv[index + 1];
+            if (config.candidate_audit_jsonl_path.empty()) {
+                std::cerr << "Candidate audit JSONL path must not be empty.\\n";
                 return false;
             }
             index += 2;
@@ -250,11 +259,17 @@ int run_match(const muse::MatchConfig& config,
               << "nodes_per_move=" << config.node_limit_per_move << '\n'
               << "max_plies=" << config.max_plies << '\n'
               << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
+              << "candidate_audit_enabled=" << (!config.candidate_audit_jsonl_path.empty() ? "true" : "false") << '\n'
               << "evaluator_a=material\n"
               << "evaluator_b=material-pawn\n";
     if (!config.audit_jsonl_path.empty()) {
-        std::cout << "audit_jsonl_path=" << config.audit_jsonl_path << '\n'
-                  << "games_per_minute=" << games_per_minute << '\n';
+        std::cout << "audit_jsonl_path=" << config.audit_jsonl_path << '\n';
+    }
+    if (!config.candidate_audit_jsonl_path.empty()) {
+        std::cout << "candidate_audit_jsonl_path=" << config.candidate_audit_jsonl_path << '\n';
+    }
+    if (!config.audit_jsonl_path.empty() || !config.candidate_audit_jsonl_path.empty()) {
+        std::cout << "games_per_minute_including_diagnostics=" << games_per_minute << '\n';
     }
     for (std::size_t index = 0; index < summary.games.size(); ++index) {
         const auto& game = summary.games[index];
