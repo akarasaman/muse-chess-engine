@@ -14,11 +14,11 @@ Position fen(const std::string& f){Position p;check(parse_fen(f,p),"parse "+f);c
 void expect(const Position& p,Square s,Bitboard b,const char* msg){check(attacks_from(p,s)==b,msg);}
 void fixed_tests(){
  {auto p=fen("7k/8/5p2/8/3P4/8/8/K7 w - - 0 1");expect(p,27,sq({34,36}),"white pawn");expect(p,45,sq({36,38}),"black pawn");}
- {auto p=fen("7k/8/8/8/3N4/8/8/K7 w - - 0 1");expect(p,27,sq({17,25,10,18,12,20,13,21}),"knight center");}
- {auto p=fen("7k/8/8/8/N7/8/8/7K w - - 0 1");expect(p,24,sq({9,17,18,34}),"knight edge");}
+ {auto p=fen("7k/8/8/8/3N4/8/8/K7 w - - 0 1");expect(p,27,sq({17,33,10,42,12,44,21,37}),"knight center");}
+ {auto p=fen("7k/8/8/8/N7/8/8/7K w - - 0 1");expect(p,24,sq({9,41,18,34}),"knight edge");}
  {auto p=fen("7k/8/3P4/8/1p1R4/8/8/K7 w - - 0 1");expect(p,27,sq({35,43,19,11,3,26,25,28,29,30,31}),"rook blockers");}
  {auto p=fen("7k/6p1/8/8/3B4/8/1P6/K7 w - - 0 1");expect(p,27,sq({36,45,54,34,41,48,20,13,6,18,9}),"bishop rays");}
- {auto p=fen("7k/8/8/8/3Q4/8/8/K7 w - - 0 1");check(std::popcount(attacks_from(p,27))==27,"queen center");}
+ {auto p=fen("8/7k/8/8/3Q4/8/8/K7 w - - 0 1");check(std::popcount(attacks_from(p,27))==27,"queen center");}
  {auto p=fen("7k/8/8/8/3K4/8/8/8 w - - 0 1");check(std::popcount(attacks_from(p,27))==8,"king center");}
  {auto p=fen("7k/8/8/8/K7/8/8/8 w - - 0 1");expect(p,24,sq({16,17,25,32,33}),"king edge");}
 }
