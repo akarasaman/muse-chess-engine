@@ -187,22 +187,22 @@ MatchGameResult play_game(std::size_t pair_number,
                     const char* status = diagnostic.status == RootCandidateScoreStatus::exact
                         ? "EXACT" : (diagnostic.status == RootCandidateScoreStatus::upper_bound
                             ? "UPPER_BOUND" : "INCOMPLETE");
-                    *root_candidate_audit << "{"event":"root_candidate""
-                        << ","game_id":"" << make_game_id(pair_number, a_color) << """
-                        << ","position_id":"" << json_escape(metadata.id) << """
-                        << ","ply":" << result.plies + 1
-                        << ","root_fen":"" << json_escape(to_fen(position)) << """
-                        << ","depth":" << diagnostic.depth
-                        << ","move_index":" << diagnostic.move_index
-                        << ","move":"" << move_to_uci(diagnostic.move) << """
-                        << ","alpha_before":" << diagnostic.alpha_before
-                        << ","beta":" << diagnostic.beta
-                        << ","score":";
+                    *root_candidate_audit << "{\"event\":\"root_candidate\""
+                        << ",\"game_id\":\"" << make_game_id(pair_number, a_color) << "\""
+                        << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
+                        << ",\"ply\":" << result.plies + 1
+                        << ",\"root_fen\":\"" << json_escape(to_fen(position)) << "\""
+                        << ",\"depth\":" << diagnostic.depth
+                        << ",\"move_index\":" << diagnostic.move_index
+                        << ",\"move\":\"" << move_to_uci(diagnostic.move) << "\""
+                        << ",\"alpha_before\":" << diagnostic.alpha_before
+                        << ",\"beta\":" << diagnostic.beta
+                        << ",\"score\":";
                     if (diagnostic.status == RootCandidateScoreStatus::incomplete) *root_candidate_audit << "null";
                     else *root_candidate_audit << diagnostic.score;
-                    *root_candidate_audit << ","nodes":" << diagnostic.nodes
-                        << ","score_status":"" << status << """
-                        << ","became_best":" << (diagnostic.became_best ? "true" : "false")
+                    *root_candidate_audit << ",\"nodes\":" << diagnostic.nodes
+                        << ",\"score_status\":\"" << status << "\""
+                        << ",\"became_best\":" << (diagnostic.became_best ? "true" : "false")
                         << "}\n";
                 }
                 root_candidate_audit->flush();
