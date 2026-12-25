@@ -41,7 +41,9 @@ EvaluationBreakdown evaluate_breakdown(const Position& position) noexcept {
 }
 
 Score MaterialEvaluator::evaluate(const Position& position) const {
-    const Score white_score = evaluate_breakdown(position).total_white();
+    // Keep the hot search path equivalent to the Phase 1 material-only evaluator.
+    // The diagnostic breakdown computes game phase separately when explicitly requested.
+    const Score white_score = white_material(position);
     return position.side_to_move == Color::white ? white_score : -white_score;
 }
 
