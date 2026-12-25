@@ -10,6 +10,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <stdexcept>
 #include <thread>
 
 namespace {
