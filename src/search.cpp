@@ -26,6 +26,13 @@ private:
     bool active_{false};
 };
 
+bool same_repetition_identity(const Position& lhs, const Position& rhs) noexcept {
+    return lhs.pieces == rhs.pieces &&
+           lhs.side_to_move == rhs.side_to_move &&
+           lhs.castling == rhs.castling &&
+           lhs.en_passant_square == rhs.en_passant_square;
+}
+
 Score checked_evaluation(const Evaluator& evaluator, const Position& position) {
     const Score score = evaluator.evaluate(position);
     if (score < -max_static_evaluation_score || score > max_static_evaluation_score) {
@@ -46,6 +53,7 @@ struct SearchContext {
     std::chrono::steady_clock::time_point deadline;
     bool has_deadline{false};
     std::uint64_t nodes{0};
+    std::vector<Position> repetition_path;
     bool aborted{false};
     SearchStopReason reason{SearchStopReason::completed};
 
@@ -74,6 +82,35 @@ struct SearchContext {
     }
 };
 
+class RepetitionPathGuard {
+public:
+    RepetitionPathGuard(SearchContext& context, const Position& position)
+        : context_(context), active_(context.limits.history_aware_repetition) {
+        if (active_) context_.repetition_path.push_back(position);
+    }
+    ~RepetitionPathGuard() {
+        if (active_) context_.repetition_path.pop_back();
+    }
+    RepetitionPathGuard(const RepetitionPathGuard&) = delete;
+    RepetitionPathGuard& operator=(const RepetitionPathGuard&) = delete;
+private:
+    SearchContext& context_;
+    bool active_;
+};
+
+bool is_threefold_repetition(const Position& position,
+                             const SearchContext& context) noexcept {
+    if (!context.limits.history_aware_repetition) return false;
+    std::size_t occurrences = 0;
+    for (const Position& previous : context.limits.repetition_history) {
+        if (same_repetition_identity(previous, position) && ++occurrences >= 3) return true;
+    }
+    for (const Position& previous : context.repetition_path) {
+        if (same_repetition_identity(previous, position) && ++occurrences >= 3) return true;
+    }
+    return false;
+}
+
 Score negamax(Position& position, SearchContext& context, int depth,
               int ply, Score alpha, Score beta) {
     context.visit_node();
@@ -84,11 +121,13 @@ Score negamax(Position& position, SearchContext& context, int depth,
         return 0;
     }
 
-    // Terminal detection precedes the horizon evaluation.
+    RepetitionPathGuard repetition_guard(context, position);
+    // Checkmate/stalemate retain priority over a repetition draw.
     auto moves = generate_legal_moves(position);
     if (moves.empty()) {
         return in_check(position, position.side_to_move) ? -mate_score + ply : 0;
     }
+    if (is_threefold_repetition(position, context)) return 0;
     if (depth <= 0) return checked_evaluation(context.evaluator, position);
 
     Score best = -search_infinity;
@@ -111,6 +150,14 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     SearchResult result{};
     const Position original = position;
     SearchContext context{evaluator, limits};
+
+    if (limits.history_aware_repetition) {
+        if (limits.repetition_history.empty() ||
+            !same_repetition_identity(limits.repetition_history.back(), position)) {
+            throw std::invalid_argument(
+                "History-aware search requires repetition_history to end at the root position");
+        }
+    }
 
     context.has_deadline = limits.time_limit.count() > 0;
     if (context.has_deadline) context.deadline = context.started + limits.time_limit;

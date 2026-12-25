@@ -132,6 +132,7 @@ void append_audit_metadata(const muse::MatchConfig& config,
            << ",\"gpu_name\":\"not_used\""
            << ",\"cuda_available\":false"
            << ",\"runtime_environment\":\"" << runtime_environment() << "\""
+           << ",\"search_mode\":\"" << (config.history_aware_search ? "history_aware" : "baseline") << "\""
            << ",\"games_per_minute\":" << games_per_minute
            << "}\n";
     output.flush();
@@ -166,7 +167,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>]\n";
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--history-aware-search]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -187,6 +188,11 @@ bool parse_match_options(int argc, char** argv, int first,
                          muse::MatchConfig& config, bool allow_audit = false) {
     for (int index = first; index < argc;) {
         const std::string_view option(argv[index]);
+        if (option == "--history-aware-search" && allow_audit) {
+            config.history_aware_search = true;
+            ++index;
+            continue;
+        }
         if (index + 1 >= argc) {
             std::cerr << "Missing value for match option.\n";
             return false;
@@ -243,6 +249,7 @@ int run_match(const muse::MatchConfig& config,
               << "games=" << summary.games.size() << '\n'
               << "nodes_per_move=" << config.node_limit_per_move << '\n'
               << "max_plies=" << config.max_plies << '\n'
+              << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
               << "evaluator_a=material\n"
               << "evaluator_b=material-pawn\n";
     if (!config.audit_jsonl_path.empty()) {

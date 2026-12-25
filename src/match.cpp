@@ -147,7 +147,10 @@ MatchGameResult play_game(std::size_t pair_number,
         const SearchResult search_result = search(
             position, evaluator,
             {.max_depth = max_search_ply - 1,
-             .node_limit = config.node_limit_per_move});
+             .node_limit = config.node_limit_per_move,
+             .history_aware_repetition = config.history_aware_search,
+             .repetition_history = config.history_aware_search
+                 ? history.positions() : std::vector<Position>{}});
 
         auto& stats = result.evaluator_stats[evaluator_index];
         stats.nodes += search_result.nodes;
@@ -188,6 +191,7 @@ MatchGameResult play_game(std::size_t pair_number,
                    << ",\"side_to_move\":\"" << (a_to_move ? (a_color == Color::white ? "white" : "black")
                                                                     : (a_color == Color::white ? "black" : "white")) << "\""
                    << ",\"evaluator\":\"" << evaluator_name << "\""
+                   << ",\"search_mode\":\"" << (config.history_aware_search ? "history_aware" : "baseline") << "\""
                    << ",\"chosen_move\":\"" << chosen_move << "\""
                    << ",\"root_score\":" << search_result.score
                    << ",\"completed_depth\":" << search_result.completed_depth
@@ -227,6 +231,7 @@ MatchGameResult play_game(std::size_t pair_number,
                << ",\"game_id\":\"" << make_game_id(pair_number, a_color) << "\""
                << ",\"pair_id\":" << pair_number
                << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
+               << ",\"search_mode\":\"" << (config.history_aware_search ? "history_aware" : "baseline") << "\""
                << ",\"end_reason\":\"" << to_string(adjudication.reason) << "\""
                << ",\"outcome\":\"" << outcome_name << "\""
                << ",\"plies\":" << result.plies

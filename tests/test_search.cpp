@@ -19,6 +19,11 @@ public:
     muse::Score evaluate(const muse::Position&) const override { return 0; }
 };
 
+class NegativeEvaluator final : public muse::Evaluator {
+public:
+    muse::Score evaluate(const muse::Position&) const override { return -100; }
+};
+
 class OutOfRangeAfterRootEvaluator final : public muse::Evaluator {
 public:
     muse::Score evaluate(const muse::Position&) const override {
@@ -162,6 +167,109 @@ int main() {
     const auto alpha_beta = muse::search(comparison_position, material, {.max_depth=2});
     check(alpha_beta.score == reference_best, "Alpha-Beta score matches unpruned reference");
     check(alpha_beta.best_move == reference_move, "Alpha-Beta move matches deterministic reference");
+
+    // Exact history-aware repetition: one prior occurrence plus the current search
+    // node is only the second occurrence; two prior occurrences plus the current
+    // search node is the third occurrence and therefore a draw.
+    NegativeEvaluator negative;
+    auto repetition_root = muse::starting_position();
+    const auto repetition_root_moves = muse::generate_legal_moves(repetition_root);
+    std::vector<muse::Position> second_occurrence_history;
+    std::vector<muse::Position> third_occurrence_history;
+    for (const auto& move : repetition_root_moves) {
+        auto child = repetition_root;
+        muse::UndoState child_undo;
+        check(muse::make_move(child, move, child_undo),
+              "history fixture root move applies");
+        second_occurrence_history.push_back(child);
+        third_occurrence_history.push_back(child);
+        third_occurrence_history.push_back(child);
+    }
+    second_occurrence_history.push_back(repetition_root);
+    third_occurrence_history.push_back(repetition_root);
+
+    const auto second_occurrence = muse::search(
+        repetition_root, negative,
+        {.max_depth=1,
+         .history_aware_repetition=true,
+         .repetition_history=second_occurrence_history});
+    check(second_occurrence.score == 100,
+          "second occurrence is not treated as a draw");
+
+    const auto third_occurrence = muse::search(
+        repetition_root, negative,
+        {.max_depth=1,
+         .history_aware_repetition=true,
+         .repetition_history=third_occurrence_history});
+    check(third_occurrence.score == 0,
+          "third occurrence formed by root history plus search path is a draw");
+
+    auto invalid_history_position = muse::starting_position();
+    invalid_history_position.side_to_move = muse::Color::black;
+    bool invalid_history_rejected = false;
+    try {
+        (void)muse::search(
+            invalid_history_position, negative,
+            {.max_depth=1,
+             .history_aware_repetition=true,
+             .repetition_history=second_occurrence_history});
+    } catch (const std::invalid_argument&) {
+        invalid_history_rejected = true;
+    }
+    check(invalid_history_rejected,
+          "history-aware search requires the root position as history tail");
+
+    auto interrupted_history_position = muse::starting_position();
+    const auto interrupted_history_original = interrupted_history_position;
+    const auto interrupted_history = muse::search(
+        interrupted_history_position, negative,
+        {.max_depth=4,
+         .node_limit=2,
+         .history_aware_repetition=true,
+         .repetition_history={interrupted_history_position}});
+    check(interrupted_history.stop_reason == muse::SearchStopReason::node_limit,
+          "history-aware search reports node-limit interruption");
+    check(interrupted_history_position == interrupted_history_original,
+          "history-aware search restores position after interruption");
+
+    OutOfRangeAfterRootEvaluator throwing_history_evaluator;
+    auto throwing_history_position = muse::starting_position();
+    const auto throwing_history_original = throwing_history_position;
+    bool history_exception_observed = false;
+    try {
+        (void)muse::search(
+            throwing_history_position, throwing_history_evaluator,
+            {.max_depth=2,
+             .history_aware_repetition=true,
+             .repetition_history={throwing_history_position}});
+    } catch (const std::out_of_range&) {
+        history_exception_observed = true;
+    }
+    check(history_exception_observed,
+          "history-aware recursive evaluator exception propagates");
+    check(throwing_history_position == throwing_history_original,
+          "history-aware repetition path unwinds after exception");
+
+    auto cutoff_history_position = muse::starting_position();
+    const auto cutoff_history_original = cutoff_history_position;
+    const auto cutoff_history_result = muse::search(
+        cutoff_history_position, negative,
+        {.max_depth=4,
+         .history_aware_repetition=true,
+         .repetition_history={cutoff_history_position}});
+    check(cutoff_history_result.completed_depth == 4,
+          "history-aware search completes through alpha-beta cutoff paths");
+    check(cutoff_history_position == cutoff_history_original,
+          "history-aware repetition path unwinds after alpha-beta cutoffs");
+
+    auto explicit_baseline_position = muse::starting_position();
+    const auto explicit_baseline = muse::search(
+        explicit_baseline_position, zero,
+        {.max_depth=3, .history_aware_repetition=false});
+    check(explicit_baseline.best_move == result.best_move &&
+              explicit_baseline.score == result.score &&
+              explicit_baseline.nodes == result.nodes,
+          "disabled history-aware mode preserves baseline search behavior");
 
     // Clock injection makes expiry at root setup deterministic and independent of host speed.
     int fake_clock_calls = 0;

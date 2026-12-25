@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace muse {
 
@@ -32,6 +33,10 @@ struct SearchLimits {
     // A single move-generation or evaluator call is not preemptible; expiry is observed at the next check.
     // Optional deterministic clock source for tests; empty uses steady_clock::now().
     std::function<std::chrono::steady_clock::time_point()> clock_now{};
+    // Experimental: count exact repetition identities across the game history and search path.
+    // When enabled, history must contain the root position as its final element.
+    bool history_aware_repetition{false};
+    std::vector<Position> repetition_history{};
 };
 
 struct SearchResult {
