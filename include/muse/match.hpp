@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace muse {
@@ -14,6 +15,12 @@ struct MatchConfig {
     std::size_t pairs{8};
     std::uint64_t node_limit_per_move{50'000};
     std::size_t max_plies{200};
+};
+
+struct MatchPosition {
+    std::string id;
+    std::string category;
+    std::string fen;
 };
 
 struct EvaluatorMatchStats {
@@ -32,6 +39,9 @@ enum class MatchOutcome {
 
 struct MatchGameResult {
     std::size_t pair_number{0};
+    std::string position_id;
+    std::string category;
+    std::string fen;
     Color a_color{Color::white};
     GameAdjudication adjudication{};
     MatchOutcome outcome{MatchOutcome::truncated};
@@ -48,7 +58,15 @@ struct MatchSummary {
     std::size_t truncated{0};
 };
 
+// The original pilot: every pair starts from the standard initial position.
 [[nodiscard]] MatchSummary run_paired_match(const MatchConfig& config);
+
+// Diverse fixed-FEN experiment. Each supplied position is played twice with
+// evaluator colors reversed. Position IDs must be unique and positions must
+// be distinct, structurally consistent, and nonterminal.
+[[nodiscard]] MatchSummary run_paired_match(
+    const MatchConfig& config, const std::vector<MatchPosition>& positions);
+[[nodiscard]] std::vector<MatchPosition> default_match_suite();
 [[nodiscard]] const char* to_string(MatchOutcome outcome) noexcept;
 
 } // namespace muse
