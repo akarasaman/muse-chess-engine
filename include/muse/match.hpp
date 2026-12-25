@@ -24,6 +24,8 @@ struct MatchConfig {
     std::string root_candidate_audit_jsonl_path;
     // Opt-in Phase 2E-B search mode; default preserves the baseline.
     bool history_aware_search{false};
+    // Opt-in Phase 2F-A quiescence extension; default preserves baseline search.
+    bool quiescence_search{false};
 };
 
 struct MatchPosition {
@@ -34,6 +36,7 @@ struct MatchPosition {
 
 struct EvaluatorMatchStats {
     std::uint64_t nodes{0};
+    std::uint64_t quiescence_nodes{0};
     std::uint64_t searches{0};
     std::uint64_t completed_depth_total{0};
     std::chrono::nanoseconds elapsed{0};
