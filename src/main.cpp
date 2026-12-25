@@ -172,7 +172,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--history-aware-search]\n";
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -215,6 +215,15 @@ bool parse_match_options(int argc, char** argv, int first,
             config.candidate_audit_jsonl_path = argv[index + 1];
             if (config.candidate_audit_jsonl_path.empty()) {
                 std::cerr << "Candidate audit JSONL path must not be empty.\n";
+                return false;
+            }
+            index += 2;
+            continue;
+        }
+        if (option == "--root-candidate-audit-jsonl" && allow_audit) {
+            config.root_candidate_audit_jsonl_path = argv[index + 1];
+            if (config.root_candidate_audit_jsonl_path.empty()) {
+                std::cerr << "Root candidate audit JSONL path must not be empty.\n";
                 return false;
             }
             index += 2;

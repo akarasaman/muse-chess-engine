@@ -216,18 +216,42 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         Score best_score = -search_infinity;
         std::optional<Move> iteration_best;
 
-        for (const Move& move : root_moves) {
+        for (std::size_t move_index = 0; move_index < root_moves.size(); ++move_index) {
+            const Move& move = root_moves[move_index];
+            const Score alpha_before = alpha;
+            const std::uint64_t nodes_before_candidate = context.nodes;
             MoveGuard guard(position, move);
             if (!guard.active()) continue;
             const Score child = negamax(position, context, depth - 1, 1,
-                                        -search_infinity, -alpha);
-            if (context.aborted) break;
+                                        -search_infinity, -alpha_before);
+            if (context.aborted) {
+                if (limits.root_candidate_diagnostics) {
+                    limits.root_candidate_diagnostics->push_back({
+                        .depth = depth, .move_index = move_index, .move = move,
+                        .alpha_before = alpha_before, .beta = search_infinity,
+                        .score = 0, .nodes = context.nodes - nodes_before_candidate,
+                        .status = RootCandidateScoreStatus::incomplete,
+                        .became_best = false});
+                }
+                break;
+            }
             const Score score = -child;
-            if (!iteration_best || score > best_score) {
+            const bool became_best = !iteration_best || score > best_score;
+            if (became_best) {
                 best_score = score;
                 iteration_best = move;
             }
             if (score > alpha) alpha = score;
+            if (limits.root_candidate_diagnostics) {
+                limits.root_candidate_diagnostics->push_back({
+                    .depth = depth, .move_index = move_index, .move = move,
+                    .alpha_before = alpha_before, .beta = search_infinity,
+                    .score = score, .nodes = context.nodes - nodes_before_candidate,
+                    .status = (move_index == 0 || score > alpha_before)
+                        ? RootCandidateScoreStatus::exact
+                        : RootCandidateScoreStatus::upper_bound,
+                    .became_best = became_best});
+            }
         }
 
         if (context.aborted) break;

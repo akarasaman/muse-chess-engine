@@ -25,6 +25,20 @@ enum class SearchStopReason {
     maximum_ply
 };
 
+enum class RootCandidateScoreStatus { exact, upper_bound, incomplete };
+
+struct RootCandidateDiagnostic {
+    int depth{0};
+    std::size_t move_index{0};
+    Move move{};
+    Score alpha_before{-search_infinity};
+    Score beta{search_infinity};
+    Score score{0};
+    std::uint64_t nodes{0};
+    RootCandidateScoreStatus status{RootCandidateScoreStatus::incomplete};
+    bool became_best{false};
+};
+
 struct SearchLimits {
     int max_depth{8};
     std::uint64_t node_limit{0}; // zero means unlimited
@@ -39,6 +53,7 @@ struct SearchLimits {
     std::vector<Position> repetition_history{};
     // Diagnostic-only: restrict root search to this legal move; recursive search is unchanged.
     std::optional<Move> forced_root_move{};
+    std::vector<RootCandidateDiagnostic>* root_candidate_diagnostics{nullptr};
 };
 
 struct SearchResult {
