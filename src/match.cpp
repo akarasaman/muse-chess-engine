@@ -336,6 +336,7 @@ MatchGameResult play_game(std::size_t pair_number,
                    << ",\"root_score\":" << search_result.score
                    << ",\"completed_depth\":" << search_result.completed_depth
                    << ",\"nodes\":" << search_result.nodes
+                   << ",\"quiescence_nodes\":" << search_result.quiescence_nodes
                    << ",\"elapsed_ns\":" << search_result.elapsed.count()
                    << ",\"stop_reason\":\"" << to_string(search_result.stop_reason) << "\""
                    << ",\"legal_move_count\":" << legal_moves.size()
