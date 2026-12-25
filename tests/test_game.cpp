@@ -2,6 +2,8 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <optional>
+#include <vector>
 
 namespace {
 
@@ -47,6 +49,11 @@ int main() {
     play(start, history, 21, 6);
     play(start, history, 45, 62);
     check(history.occurrences(start) == 3, "initial position counted three times");
+    const auto initial_occurrence_plies = history.matching_plies(start);
+    check(initial_occurrence_plies == std::vector<std::size_t>({0, 4, 8}),
+          "repetition audit indices identify initial and both return plies");
+    check(history.cycle_length(start) == std::optional<std::size_t>(4),
+          "latest repeated occurrence has the expected four-ply cycle length");
     check(adjudicate_game(start, history).reason == GameEndReason::threefold_repetition,
           "third occurrence is adjudicated as a draw");
 
