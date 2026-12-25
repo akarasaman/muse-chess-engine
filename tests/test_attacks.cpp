@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <initializer_list>
 #include <string>
 namespace {
 using namespace muse;
