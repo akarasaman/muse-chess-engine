@@ -397,7 +397,6 @@ int main() {
     check(illegal_forced_rejected,
           "forced-root search rejects a move that is not legal at the root");
 
-    std::cout << "Search tests passed\n";
     // Synthetic history: the first generated move creates a third occurrence.
     auto tie_root = muse::starting_position();
     const auto tie_moves = muse::generate_legal_moves(tie_root);
@@ -459,5 +458,6 @@ int main() {
     check(tie_interrupted_position == tie_root,
           "interrupted tie-break restores the exact root position");
 
+    std::cout << "Search tests passed\n";
     return EXIT_SUCCESS;
 }

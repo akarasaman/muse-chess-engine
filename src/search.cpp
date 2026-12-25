@@ -311,6 +311,10 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         }
 
         for (const Move& candidate : root_moves) {
+            if (tie_context.deadline_expired()) {
+                result.tie_break_completed = false;
+                break;
+            }
             if (same_move(candidate, *result.best_move)) continue;
             if (move_creates_third_occurrence(position, candidate, limits.repetition_history)) {
                 continue;
@@ -332,7 +336,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
             const Score child = negamax(position, tie_context,
                                         result.completed_depth - 1, 1,
                                         -search_infinity, search_infinity);
-            if (tie_context.aborted) {
+            if (tie_context.aborted || tie_context.deadline_expired()) {
                 result.tie_break_completed = false;
                 break;
             }
