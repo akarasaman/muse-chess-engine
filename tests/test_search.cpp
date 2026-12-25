@@ -439,7 +439,7 @@ int main() {
 
     // Quiet promotion is forcing even though the destination square is empty.
     muse::Position quiet_promotion;
-    check(muse::parse_fen("P6k/8/8/8/8/8/8/7K b - - 0 1", quiet_promotion),
+    check(muse::parse_fen("7k/P7/8/8/8/8/8/7K b - - 0 1", quiet_promotion),
           "quiet-promotion fixture FEN parses");
     const auto quiet_promotion_moves = muse::generate_legal_moves(quiet_promotion);
     const auto king_step = std::find_if(quiet_promotion_moves.begin(), quiet_promotion_moves.end(),
