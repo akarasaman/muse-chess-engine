@@ -2,7 +2,12 @@
 
 #include "muse/evaluation.hpp"
 
+#include <fstream>
+#include <memory>
+#include <ostream>
+#include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_set>
 
 namespace muse {
@@ -29,13 +34,84 @@ bool same_repetition_identity(const Position& lhs, const Position& rhs) {
            lhs.en_passant_square == rhs.en_passant_square;
 }
 
+std::string json_escape(std::string_view value) {
+    std::ostringstream out;
+    for (const unsigned char ch : value) {
+        switch (ch) {
+            case '"': out << "\\\""; break;
+            case '\\': out << "\\\\"; break;
+            case '\b': out << "\\b"; break;
+            case '\f': out << "\\f"; break;
+            case '\n': out << "\\n"; break;
+            case '\r': out << "\\r"; break;
+            case '\t': out << "\\t"; break;
+            default:
+                if (ch < 0x20) {
+                    constexpr char hex[] = "0123456789abcdef";
+                    out << "\\u00" << hex[ch >> 4] << hex[ch & 0x0f];
+                } else {
+                    out << static_cast<char>(ch);
+                }
+        }
+    }
+    return out.str();
+}
+
+std::string move_to_uci(const Move& move) {
+    std::string name;
+    name += static_cast<char>('a' + file_of(move.from));
+    name += static_cast<char>('1' + rank_of(move.from));
+    name += static_cast<char>('a' + file_of(move.to));
+    name += static_cast<char>('1' + rank_of(move.to));
+    if (move.is_promotion) {
+        constexpr char promotion_chars[] = {'p', 'n', 'b', 'r', 'q', 'k'};
+        name += promotion_chars[static_cast<std::size_t>(move.promotion)];
+    }
+    return name;
+}
+
+void write_index_array(std::ostream& out, const std::vector<std::size_t>& values) {
+    out << '[';
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i != 0) out << ',';
+        out << values[i];
+    }
+    out << ']';
+}
+
+void write_string_array(std::ostream& out, const std::vector<std::string>& values) {
+    out << '[';
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i != 0) out << ',';
+        out << "\"" << json_escape(values[i]) << "\"";
+    }
+    out << ']';
+}
+
+std::string make_game_id(std::size_t pair_number, Color a_color) {
+    return "pair_" + std::to_string(pair_number) + "_a_" +
+           (a_color == Color::white ? "white" : "black");
+}
+
+std::unique_ptr<std::ofstream> open_audit(const MatchConfig& config) {
+    if (config.audit_jsonl_path.empty()) return {};
+    auto output = std::make_unique<std::ofstream>(
+        config.audit_jsonl_path, std::ios::out | std::ios::app);
+    if (!*output) {
+        throw std::runtime_error("Unable to open audit JSONL path: " +
+                                 config.audit_jsonl_path);
+    }
+    return output;
+}
+
 MatchGameResult play_game(std::size_t pair_number,
                           const MatchPosition& metadata,
                           const Position& starting_position,
                           Color a_color,
                           const MatchConfig& config,
                           const Evaluator& evaluator_a,
-                          const Evaluator& evaluator_b) {
+                          const Evaluator& evaluator_b,
+                          std::ostream* audit) {
     Position position = starting_position;
     GameHistory history(position);
     MatchGameResult result{};
@@ -50,6 +126,24 @@ MatchGameResult play_game(std::size_t pair_number,
         const bool a_to_move = position.side_to_move == a_color;
         const std::size_t evaluator_index = a_to_move ? 0U : 1U;
         const Evaluator& evaluator = a_to_move ? evaluator_a : evaluator_b;
+        const char* evaluator_name = a_to_move ? "A/material" : "B/material-pawn";
+        const std::string before_fen = audit ? to_fen(position) : std::string{};
+        std::vector<Move> legal_moves;
+        std::vector<std::string> immediate_repeat_moves;
+        std::vector<std::string> non_repeating_moves;
+        if (audit) {
+            legal_moves = generate_legal_moves(position);
+            for (const Move& candidate_move : legal_moves) {
+                Position candidate = position;
+                UndoState candidate_undo;
+                if (!make_move(candidate, candidate_move, candidate_undo)) continue;
+                if (history.occurrences(candidate) > 0) {
+                    immediate_repeat_moves.push_back(move_to_uci(candidate_move));
+                } else {
+                    non_repeating_moves.push_back(move_to_uci(candidate_move));
+                }
+            }
+        }
         const SearchResult search_result = search(
             position, evaluator,
             {.max_depth = max_search_ply - 1,
@@ -66,17 +160,89 @@ MatchGameResult play_game(std::size_t pair_number,
             throw std::runtime_error("Search returned no move in a nonterminal match position");
         }
 
+        const std::string chosen_move = move_to_uci(*search_result.best_move);
         UndoState undo;
         if (!make_move(position, *search_result.best_move, undo)) {
             throw std::runtime_error("Search returned a move that could not be applied");
         }
         ++result.plies;
+        result.moves_uci.push_back(chosen_move);
         history.record(position);
         adjudication = adjudicate_game(
             position, history, result.plies >= config.max_plies);
+
+        if (audit) {
+            const auto matching_plies = history.matching_plies(position);
+            std::vector<std::size_t> prior_matching_plies = matching_plies;
+            if (!prior_matching_plies.empty()) prior_matching_plies.pop_back();
+            const bool chosen_repeats = !prior_matching_plies.empty();
+            const std::size_t cycle_length = chosen_repeats
+                ? result.plies - prior_matching_plies.back() : 0;
+            *audit << "{\"event\":\"ply\""
+                   << ",\"game_id\":\"" << make_game_id(pair_number, a_color) << "\""
+                   << ",\"pair_id\":" << pair_number
+                   << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
+                   << ",\"category\":\"" << json_escape(metadata.category) << "\""
+                   << ",\"ply\":" << result.plies
+                   << ",\"fen_before\":\"" << json_escape(before_fen) << "\""
+                   << ",\"side_to_move\":\"" << (a_to_move ? (a_color == Color::white ? "white" : "black")
+                                                                    : (a_color == Color::white ? "black" : "white")) << "\""
+                   << ",\"evaluator\":\"" << evaluator_name << "\""
+                   << ",\"chosen_move\":\"" << chosen_move << "\""
+                   << ",\"root_score\":" << search_result.score
+                   << ",\"completed_depth\":" << search_result.completed_depth
+                   << ",\"nodes\":" << search_result.nodes
+                   << ",\"elapsed_ns\":" << search_result.elapsed.count()
+                   << ",\"stop_reason\":\"" << to_string(search_result.stop_reason) << "\""
+                   << ",\"legal_move_count\":" << legal_moves.size()
+                   << ",\"immediate_repeat_moves\":";
+            write_string_array(*audit, immediate_repeat_moves);
+            *audit << ",\"legal_moves_avoiding_immediate_repeat\":";
+            write_string_array(*audit, non_repeating_moves);
+            *audit << ",\"fen_after\":\"" << json_escape(to_fen(position)) << "\""
+                   << ",\"occurrence_count_after\":" << matching_plies.size()
+                   << ",\"prior_matching_plies\":";
+            write_index_array(*audit, prior_matching_plies);
+            *audit << ",\"chosen_move_repeats_prior_position\":"
+                   << (chosen_repeats ? "true" : "false")
+                   << ",\"cycle_length\":";
+            if (chosen_repeats) *audit << cycle_length;
+            else *audit << "null";
+            *audit << "}\n";
+            audit->flush();
+            if (!*audit) throw std::runtime_error("Failed writing audit JSONL ply record");
+        }
     }
 
     result.adjudication = adjudication;
+    if (audit) {
+        const auto matching_plies = history.matching_plies(position);
+        const bool repetition_end = adjudication.reason == GameEndReason::threefold_repetition;
+        const char* outcome_name = adjudication.reason == GameEndReason::ply_limit
+            ? "truncated" : (!adjudication.winner ? "draw"
+                : (*adjudication.winner == a_color ? "A_win" : "B_win"));
+        const std::size_t cycle_length = repetition_end && matching_plies.size() >= 2
+            ? matching_plies.back() - matching_plies[matching_plies.size() - 2] : 0;
+        *audit << "{\"event\":\"game_end\""
+               << ",\"game_id\":\"" << make_game_id(pair_number, a_color) << "\""
+               << ",\"pair_id\":" << pair_number
+               << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
+               << ",\"end_reason\":\"" << to_string(adjudication.reason) << "\""
+               << ",\"outcome\":\"" << outcome_name << "\""
+               << ",\"plies\":" << result.plies
+               << ",\"repeated_position_fen\":";
+        if (repetition_end) *audit << "\"" << json_escape(to_fen(position)) << "\"";
+        else *audit << "null";
+        *audit << ",\"occurrence_plies\":";
+        if (repetition_end) write_index_array(*audit, matching_plies);
+        else *audit << "[]";
+        *audit << ",\"cycle_length\":";
+        if (repetition_end) *audit << cycle_length;
+        else *audit << "null";
+        *audit << "}\n";
+        audit->flush();
+        if (!*audit) throw std::runtime_error("Failed writing audit JSONL game-end record");
+    }
     if (adjudication.reason == GameEndReason::ply_limit) {
         result.outcome = MatchOutcome::truncated;
     } else if (!adjudication.winner) {
@@ -101,7 +267,8 @@ void accumulate_summary(MatchSummary& summary) {
 }
 
 MatchSummary run_positions(const MatchConfig& config,
-                           const std::vector<PreparedPosition>& positions) {
+                           const std::vector<PreparedPosition>& positions,
+                           std::ostream* audit) {
     MaterialEvaluator evaluator_a;
     MaterialPawnEvaluator evaluator_b;
     MatchSummary summary;
@@ -112,9 +279,9 @@ MatchSummary run_positions(const MatchConfig& config,
         const std::size_t pair_number = index + 1;
         // Both games use the exact same FEN; only evaluator color assignment changes.
         summary.games.push_back(play_game(pair_number, item.metadata, item.position,
-                                          Color::white, config, evaluator_a, evaluator_b));
+                                          Color::white, config, evaluator_a, evaluator_b, audit));
         summary.games.push_back(play_game(pair_number, item.metadata, item.position,
-                                          Color::black, config, evaluator_a, evaluator_b));
+                                          Color::black, config, evaluator_a, evaluator_b, audit));
     }
 
     accumulate_summary(summary);
@@ -158,7 +325,8 @@ MatchSummary run_paired_match(const MatchConfig& config) {
     Position position = starting_position();
     const std::vector<PreparedPosition> positions(
         config.pairs, PreparedPosition{initial, position});
-    return run_positions(config, positions);
+    auto audit = open_audit(config);
+    return run_positions(config, positions, audit.get());
 }
 
 MatchSummary run_paired_match(
@@ -199,7 +367,8 @@ MatchSummary run_paired_match(
         prepared.push_back({metadata, position});
     }
 
-    return run_positions(config, prepared);
+    auto audit = open_audit(config);
+    return run_positions(config, prepared, audit.get());
 }
 
 const char* to_string(MatchOutcome outcome) noexcept {

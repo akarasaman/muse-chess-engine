@@ -43,6 +43,27 @@ std::size_t GameHistory::occurrences(const Position& position) const noexcept {
         }));
 }
 
+std::vector<std::size_t> GameHistory::matching_plies(const Position& position) const {
+    std::vector<std::size_t> result;
+    for (std::size_t ply = 0; ply < positions_.size(); ++ply) {
+        if (same_repetition_position(positions_[ply], position)) {
+            result.push_back(ply);
+        }
+    }
+    return result;
+}
+
+std::optional<std::size_t> GameHistory::cycle_length(const Position& position) const {
+    const auto matches = matching_plies(position);
+    if (matches.empty()) return std::nullopt;
+    const std::size_t current_ply = positions_.size() - 1;
+    if (matches.back() == current_ply) {
+        if (matches.size() < 2) return std::nullopt;
+        return current_ply - matches[matches.size() - 2];
+    }
+    return current_ply - matches.back();
+}
+
 const std::vector<Position>& GameHistory::positions() const noexcept {
     return positions_;
 }
