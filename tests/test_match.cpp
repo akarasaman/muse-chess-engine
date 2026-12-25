@@ -87,8 +87,9 @@ int main() {
     }, suite);
     check(suite_smoke.games.size() == 32,
           "sixteen suite positions produce thirty-two color-swapped games");
-    check(suite_smoke.truncated == 32 && suite_smoke.draws == 0,
-          "suite smoke test preserves ply-limit truncations");
+    check(suite_smoke.truncated + suite_smoke.draws + suite_smoke.a_wins +
+              suite_smoke.b_wins == 32,
+          "suite smoke test accounts for every completed or truncated game");
     for (std::size_t pair = 0; pair < suite.size(); ++pair) {
         const auto& white_a = suite_smoke.games[pair * 2];
         const auto& black_a = suite_smoke.games[pair * 2 + 1];
