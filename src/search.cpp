@@ -241,6 +241,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
     result.quiescence_nodes = context.quiescence_nodes;
+    result.quiescence_nodes = context.quiescence_nodes;
         result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         assert(position == original);
@@ -251,6 +252,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     if (context.deadline_expired()) {
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
+    result.quiescence_nodes = context.quiescence_nodes;
         result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         assert(position == original);
@@ -318,6 +320,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         result.stop_reason = SearchStopReason::depth_limit;
     }
     result.nodes = context.nodes;
+    result.quiescence_nodes = context.quiescence_nodes;
     result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
         context.now() - context.started);
     assert(position == original);
