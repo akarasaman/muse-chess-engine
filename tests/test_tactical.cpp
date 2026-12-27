@@ -25,29 +25,46 @@ bool has_move(const std::vector<muse::Move>& moves, muse::Square from,
                    move.is_en_passant == en_passant;
         });
 }
+
+std::string fen_position_key(std::string_view fen) {
+    std::size_t spaces = 0;
+    for (std::size_t i = 0; i < fen.size(); ++i) {
+        if (fen[i] == ' ' && ++spaces == 3) {
+            return std::string(fen.substr(0, i));
+        }
+    }
+    return std::string(fen);
+}
 }
 
 int main() {
     muse::MaterialEvaluator evaluator;
     const auto& fixtures = muse::tactical_fixtures;
 
+    std::size_t white_to_move = 0;
+    std::size_t black_to_move = 0;
     for (std::size_t i = 0; i < fixtures.size(); ++i) {
         check(!fixtures[i].id.empty() && !fixtures[i].category.empty() &&
                   !fixtures[i].rationale.empty(),
               "every fixture has an ID, category, and rationale");
         for (std::size_t j = i + 1; j < fixtures.size(); ++j) {
             check(fixtures[i].id != fixtures[j].id, "fixture IDs are unique");
-            check(fixtures[i].fen != fixtures[j].fen, "fixture FENs are unique");
+            check(fen_position_key(fixtures[i].fen) != fen_position_key(fixtures[j].fen),
+                  "fixture positions are unique ignoring move counters");
         }
         muse::Position position{};
         check(muse::parse_fen(std::string(fixtures[i].fen), position),
               "tactical fixture FEN parses");
         check(muse::is_position_legal(position),
               "tactical fixture is structurally legal");
+        if (position.side_to_move == muse::Color::white) ++white_to_move;
+        else ++black_to_move;
         check(!muse::generate_legal_moves(position).empty() ||
                   muse::in_check(position, position.side_to_move),
               "fixture is either playable or a checkmate terminal");
     }
+    check(white_to_move > 0 && black_to_move > 0,
+          "fixture corpus includes both sides to move");
 
     // Capture/recapture: White's rook can take the queen on a7, then Black's
     // rook on a8 can recapture on a7.
