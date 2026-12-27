@@ -49,7 +49,7 @@ inline constexpr std::array<TacticalFixture, 10> heldout_exchange_fixtures{{
      "Short control: White rook takes the queen and Black rook recaptures; no further attacker remains.",
      "a4e4 h4e4"},
     {"heldout_control_black_2", "heldout_control",
-     "k7/8/8/8/r3Q2R/8/8/7K b - - 0 1",
+     "6k1/8/8/8/r3Q2R/8/8/6K1 b - - 0 1",
      "Color-reversed short control: Black rook takes the queen and White rook recaptures.",
      "a4e4 h4e4"}
 }};
