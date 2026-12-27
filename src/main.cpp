@@ -1,6 +1,7 @@
 #include "muse/match.hpp"
 #include "muse/rules.hpp"
 #include "muse/search.hpp"
+#include "muse/tactical_fixtures.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -172,34 +173,11 @@ void print_environment() {
 
 bool parse_positive_u64(const char* text, std::uint64_t& value);
 
-struct TacticalFixture {
-    const char* id;
-    const char* category;
-    const char* fen;
-};
-
 void run_tactical_suite(int depth, std::uint64_t node_limit,
                         std::uint64_t time_limit_ms,
                         std::string_view evaluator_name,
                         const std::string& jsonl_path) {
-    static const std::vector<TacticalFixture> fixtures{
-        {"capture_recapture", "capture_recapture",
-         "r6k/q7/8/8/8/8/R7/7K w - - 0 1"},
-        {"hanging_major_piece", "hanging_piece",
-         "7k/q7/8/8/8/8/R7/7K w - - 0 1"},
-        {"en_passant", "en_passant",
-         "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"},
-        {"quiet_promotion", "quiet_promotion",
-         "7k/P7/8/8/8/8/8/7K b - - 0 1"},
-        {"capture_promotion", "capture_promotion",
-         "1r5k/P7/8/8/8/8/8/7K b - - 0 1"},
-        {"in_check_evasion", "in_check_quiet_evasion",
-         "8/8/8/8/3Q4/8/8/k1K5 b - - 0 1"},
-        {"mate_boundary", "mate_boundary",
-         "7k/8/5KQ1/8/8/8/8/8 w - - 0 1"},
-        {"quiet_control", "quiet_control",
-         "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"}
-    };
+    const auto& fixtures = muse::tactical_fixtures;
 
     muse::MaterialEvaluator material;
     muse::MaterialPawnEvaluator material_pawn;
