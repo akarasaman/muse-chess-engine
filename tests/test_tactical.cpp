@@ -318,9 +318,11 @@ int main() {
                   "position remains legal after exchange capture");
             ++captures;
         }
-        if (fixture.category == "long_exchange_6") {
-            check(captures == 6,
-                  "long-exchange stress fixture has six capture plies");
+        if (fixture.category.starts_with("long_exchange_")) {
+            const auto expected = static_cast<std::size_t>(
+                fixture.category.back() - '0');
+            check(captures == expected && expected >= 3 && expected <= 6,
+                  "long-exchange fixture matches its stratified capture length");
         } else {
             check(captures == 2,
                   "short-exchange control has two capture plies");
