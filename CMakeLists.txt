@@ -102,13 +102,13 @@ add_test(NAME muse-position-corpus-tests COMMAND muse-position-corpus-tests)
 
 add_test(NAME muse-position-corpus-generator-cli-smoke
     COMMAND muse-engine --generate-position-corpus
-            \${CMAKE_CURRENT_BINARY_DIR}/f4-position-corpus-smoke.tsv)
+            ${CMAKE_CURRENT_BINARY_DIR}/f4-position-corpus-smoke.tsv)
 
 add_test(NAME muse-position-corpus-suite-cli-smoke
     COMMAND muse-engine --position-corpus-suite
-            \${CMAKE_CURRENT_BINARY_DIR}/f4-position-corpus-smoke.tsv
+            ${CMAKE_CURRENT_BINARY_DIR}/f4-position-corpus-smoke.tsv
             --depth 1 --nodes 1000 --bounded-plies 4
-            --jsonl \${CMAKE_CURRENT_BINARY_DIR}/f4-position-suite-smoke.jsonl)
+            --jsonl ${CMAKE_CURRENT_BINARY_DIR}/f4-position-suite-smoke.jsonl)
 set_tests_properties(muse-position-corpus-suite-cli-smoke PROPERTIES
     DEPENDS muse-position-corpus-generator-cli-smoke)
 
