@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <string>
 #include <algorithm>
 
 namespace {
@@ -130,7 +131,8 @@ int main() {
               muse::generate_legal_moves(mate_boundary).empty(),
           "mate-in-one candidate actually checkmates");
 
-    for (const auto& fixture : fixtures) {\n        const char* fen = fixture.fen.data();
+    for (const auto& fixture : fixtures) {
+        const char* fen = fixture.fen.data();
         muse::Position baseline_position{};
         check(muse::parse_fen(fen, baseline_position), "tactical fixture reparses");
         const muse::Position original = baseline_position;
