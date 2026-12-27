@@ -210,9 +210,9 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     std::size_t terminal_positions = 0;
     for (const auto& fixture : fixtures) {
         muse::Position baseline_position{};
-        if (!muse::parse_fen(fixture.fen, baseline_position) ||
+        if (!muse::parse_fen(std::string(fixture.fen), baseline_position) ||
             !muse::is_position_legal(baseline_position)) {
-            throw std::runtime_error(std::string("Invalid tactical fixture: ") + fixture.id);
+            throw std::runtime_error(std::string("Invalid tactical fixture: ") + std::string(fixture.id));
         }
         const muse::Position original = baseline_position;
         muse::Position qs_position = baseline_position;
@@ -228,10 +228,10 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
         const auto baseline = muse::search(baseline_position, evaluator, baseline_limits);
         const auto quiescence = muse::search(qs_position, evaluator, qs_limits);
         if (!(baseline_position == original) || !(qs_position == original)) {
-            throw std::runtime_error(std::string("Search failed to restore fixture: ") + fixture.id);
+            throw std::runtime_error(std::string("Search failed to restore fixture: ") + std::string(fixture.id));
         }
         if (baseline.terminal != quiescence.terminal) {
-            throw std::runtime_error(std::string("Terminal classification differs by QS mode: ") + fixture.id);
+            throw std::runtime_error(std::string("Terminal classification differs by QS mode: ") + std::string(fixture.id));
         }
 
         const std::string baseline_move =
