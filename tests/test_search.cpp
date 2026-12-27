@@ -488,6 +488,31 @@ int main() {
     check(checked_result.completed_depth == 1 && checked_result.quiescence_nodes > 1,
           "in-check quiescence searches at least one legal evasion");
 
+    // A bounded QS budget must not cut off a node that is in check.
+    auto bounded_check_position = checked_horizon;
+    const auto bounded_check_original = bounded_check_position;
+    const auto bounded_check_result = muse::search(
+        bounded_check_position, reject_checked,
+        {.max_depth=1, .quiescence_search=true,
+         .quiescence_max_noncheck_plies=1, .forced_root_move=*queen_check});
+    check(bounded_check_result.completed_depth == 1 &&
+              bounded_check_result.quiescence_nodes == checked_result.quiescence_nodes,
+          "bounded QS still searches the complete checked-node evasion sequence");
+    check(bounded_check_position == bounded_check_original,
+          "bounded checked-node search restores the exact root position");
+
+    // A zero cap is the explicit full-QS setting and must be result-identical.
+    auto zero_cap_position = recapture;
+    const auto zero_cap = muse::search(
+        zero_cap_position, material,
+        {.max_depth=1, .quiescence_search=true,
+         .quiescence_max_noncheck_plies=0, .forced_root_move=*rook_takes_queen});
+    check(zero_cap.score == recapture_qs.score &&
+              zero_cap.best_move == recapture_qs.best_move &&
+              zero_cap.nodes == recapture_qs.nodes &&
+              zero_cap.quiescence_nodes == recapture_qs.quiescence_nodes,
+          "zero bounded-QS cap is identical to full QS");
+
     // Mate at the horizon is detected before any static evaluation.
     muse::Position horizon_mate_qs;
     check(muse::parse_fen("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", horizon_mate_qs),
