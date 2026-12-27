@@ -1,5 +1,6 @@
 #include "muse/search.hpp"
 #include "muse/rules.hpp"
+#include "muse/tactical_fixtures.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -27,27 +28,30 @@ bool has_move(const std::vector<muse::Move>& moves, muse::Square from,
 
 int main() {
     muse::MaterialEvaluator evaluator;
-    const char* fixtures[] = {
-        "r6k/q7/8/8/8/8/R7/7K w - - 0 1",
-        "7k/q7/8/8/8/8/R7/7K w - - 0 1",
-        "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
-        "7k/P7/8/8/8/8/8/7K b - - 0 1",
-        "1r5k/P7/8/8/8/8/8/7K b - - 0 1",
-        "8/8/8/8/3Q4/8/8/k1K5 b - - 0 1",
-        "7k/8/5KQ1/8/8/8/8/8 w - - 0 1",
-        "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
-    };
+    const auto& fixtures = muse::tactical_fixtures;
 
-    for (const char* fen : fixtures) {
+    for (std::size_t i = 0; i < fixtures.size(); ++i) {
+        check(!fixtures[i].id.empty() && !fixtures[i].category.empty() &&
+                  !fixtures[i].rationale.empty(),
+              "every fixture has an ID, category, and rationale");
+        for (std::size_t j = i + 1; j < fixtures.size(); ++j) {
+            check(fixtures[i].id != fixtures[j].id, "fixture IDs are unique");
+            check(fixtures[i].fen != fixtures[j].fen, "fixture FENs are unique");
+        }
         muse::Position position{};
-        check(muse::parse_fen(fen, position), "tactical fixture FEN parses");
-        check(muse::is_position_legal(position), "tactical fixture is structurally legal");
+        check(muse::parse_fen(std::string(fixtures[i].fen), position),
+              "tactical fixture FEN parses");
+        check(muse::is_position_legal(position),
+              "tactical fixture is structurally legal");
+        check(!muse::generate_legal_moves(position).empty() ||
+                  muse::in_check(position, position.side_to_move),
+              "fixture is either playable or a checkmate terminal");
     }
 
     // Capture/recapture: White's rook can take the queen on a7, then Black's
     // rook on a8 can recapture on a7.
     muse::Position recapture{};
-    check(muse::parse_fen(fixtures[0], recapture), "capture-recapture fixture parses");
+    check(muse::parse_fen(fixtures[0].fen.data(), recapture), "capture-recapture fixture parses");
     auto recapture_moves = muse::generate_legal_moves(recapture);
     check(has_move(recapture_moves, 8, 48), "capture-recapture first capture is legal");
     muse::UndoState recapture_undo;
@@ -61,18 +65,18 @@ int main() {
     // Hanging major piece: the queen on a7 is attacked by the rook on a2
     // and has no friendly defender on the a-file.
     muse::Position hanging{};
-    check(muse::parse_fen(fixtures[1], hanging), "hanging-major fixture parses");
+    check(muse::parse_fen(fixtures[1].fen.data(), hanging), "hanging-major fixture parses");
     check(has_move(muse::generate_legal_moves(hanging), 8, 48),
           "hanging queen can be captured by the rook");
 
     muse::Position en_passant{};
-    check(muse::parse_fen(fixtures[2], en_passant), "en-passant fixture parses");
+    check(muse::parse_fen(fixtures[2].fen.data(), en_passant), "en-passant fixture parses");
     check(has_move(muse::generate_legal_moves(en_passant), 36, 43, false, true),
           "en-passant capture is a legal generated move");
 
     // Black makes a quiet king move; White then has a quiet promotion.
     muse::Position quiet_promotion{};
-    check(muse::parse_fen(fixtures[3], quiet_promotion), "quiet-promotion fixture parses");
+    check(muse::parse_fen(fixtures[3].fen.data(), quiet_promotion), "quiet-promotion fixture parses");
     const auto black_quiet_moves = muse::generate_legal_moves(quiet_promotion);
     check(has_move(black_quiet_moves, 63, 62), "quiet setup king move is legal");
     const auto quiet_setup = *std::find_if(black_quiet_moves.begin(), black_quiet_moves.end(),
@@ -86,7 +90,7 @@ int main() {
     // Black makes a quiet king move; White can capture the rook on b8
     // while promoting from a7.
     muse::Position capture_promotion{};
-    check(muse::parse_fen(fixtures[4], capture_promotion), "capture-promotion fixture parses");
+    check(muse::parse_fen(fixtures[4].fen.data(), capture_promotion), "capture-promotion fixture parses");
     const auto black_capture_setup_moves = muse::generate_legal_moves(capture_promotion);
     check(has_move(black_capture_setup_moves, 63, 62),
           "capture-promotion setup king move is legal");
@@ -102,7 +106,7 @@ int main() {
 
     // Black is in check and has a legal quiet evasion a1-a2.
     muse::Position checked{};
-    check(muse::parse_fen(fixtures[5], checked), "in-check fixture parses");
+    check(muse::parse_fen(fixtures[5].fen.data(), checked), "in-check fixture parses");
     check(muse::in_check(checked, muse::Color::black),
           "in-check fixture actually has Black in check");
     const auto evasions = muse::generate_legal_moves(checked);
@@ -111,7 +115,7 @@ int main() {
     // The mate-boundary fixture is non-terminal at the root and has a legal
     // mate-in-one candidate (Qg7).
     muse::Position mate_boundary{};
-    check(muse::parse_fen(fixtures[6], mate_boundary), "mate-boundary fixture parses");
+    check(muse::parse_fen(fixtures[6].fen.data(), mate_boundary), "mate-boundary fixture parses");
     check(!muse::in_check(mate_boundary, muse::Color::white),
           "mate-boundary side to move is not already in check");
     auto mate_moves = muse::generate_legal_moves(mate_boundary);
@@ -126,7 +130,7 @@ int main() {
               muse::generate_legal_moves(mate_boundary).empty(),
           "mate-in-one candidate actually checkmates");
 
-    for (const char* fen : fixtures) {
+    for (const auto& fixture : fixtures) {\n        const char* fen = fixture.fen.data();
         muse::Position baseline_position{};
         check(muse::parse_fen(fen, baseline_position), "tactical fixture reparses");
         const muse::Position original = baseline_position;
