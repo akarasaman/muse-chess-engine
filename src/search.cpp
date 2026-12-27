@@ -118,7 +118,7 @@ bool is_quiescence_move(const Position& position, const Move& move) noexcept {
 }
 
 Score quiescence(Position& position, SearchContext& context,
-                 int ply, Score alpha, Score beta) {
+                 int ply, int noncheck_plies, Score alpha, Score beta) {
     context.visit_node();
     if (context.aborted) return 0;
     ++context.quiescence_nodes;
@@ -141,13 +141,21 @@ Score quiescence(Position& position, SearchContext& context,
         best = checked_evaluation(context.evaluator, position);
         if (best >= beta) return best;
         if (best > alpha) alpha = best;
+        // The cap applies only at non-check nodes. A checked node always
+        // searches every legal evasion, even after the non-check budget is spent.
+        if (context.limits.quiescence_max_noncheck_plies > 0 &&
+            noncheck_plies >= context.limits.quiescence_max_noncheck_plies) {
+            return best;
+        }
     }
 
     for (const Move& move : moves) {
         if (!checked && !is_quiescence_move(position, move)) continue;
         MoveGuard guard(position, move);
         if (!guard.active()) continue;
-        const Score child = quiescence(position, context, ply + 1, -beta, -alpha);
+        const int child_noncheck_plies = noncheck_plies + (checked ? 0 : 1);
+        const Score child = quiescence(position, context, ply + 1,
+                                       child_noncheck_plies, -beta, -alpha);
         if (context.aborted) return 0;
         const Score score = -child;
         if (score > best) best = score;
@@ -160,7 +168,7 @@ Score quiescence(Position& position, SearchContext& context,
 Score negamax(Position& position, SearchContext& context, int depth,
               int ply, Score alpha, Score beta) {
     if (depth <= 0 && context.limits.quiescence_search) {
-        return quiescence(position, context, ply, alpha, beta);
+        return quiescence(position, context, ply, 0, alpha, beta);
     }
     context.visit_node();
     if (context.aborted) return 0;
