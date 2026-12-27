@@ -190,12 +190,18 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     if (!jsonl_path.empty()) {
         jsonl.open(jsonl_path, std::ios::out | std::ios::trunc);
         if (!jsonl) throw std::runtime_error("Unable to create tactical comparison JSONL");
-        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":1"
+        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":2"
               << ",\"evaluator\":\"" << evaluator_name << "\""
               << ",\"requested_depth\":" << depth
               << ",\"node_limit\":" << node_limit
               << ",\"time_limit_ms\":" << time_limit_ms
               << ",\"position_count\":" << fixtures.size()
+              << ",\"device\":\"CPU\""
+              << ",\"gpu_name\":\"not_used\""
+              << ",\"cuda_available\":false"
+              << ",\"runtime_environment\":\"" << runtime_environment() << "\""
+              << ",\"games_per_minute\":null"
+              << ",\"games_per_minute_note\":\"not_applicable_position_suite\""
               << ",\"quiescence_enabled_for_variant\":true}\n";
     }
 
@@ -256,6 +262,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
             jsonl << "{\"event\":\"position_comparison\""
                   << ",\"position_id\":\"" << fixture.id << "\""
                   << ",\"category\":\"" << fixture.category << "\""
+                  << ",\"rationale\":\"" << fixture.rationale << "\""
                   << ",\"fen\":\"" << fixture.fen << "\""
                   << ",\"side_to_move\":\""
                   << (original.side_to_move == muse::Color::white ? "white" : "black") << "\""
@@ -293,7 +300,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     }
 
     std::cout << "benchmark=tactical_position_comparison\n"
-              << "suite_version=1\n"
+              << "suite_version=2\n"
               << "positions=" << fixtures.size() << '\n'
               << "evaluator=" << evaluator_name << '\n'
               << "requested_depth=" << depth << '\n'
