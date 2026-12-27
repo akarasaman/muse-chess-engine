@@ -12,6 +12,7 @@
 #include <string_view>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace {
 const char* operating_system() {
@@ -167,13 +168,221 @@ void print_environment() {
               << "runtime_environment=" << runtime_environment() << '\n';
 }
 
+
+
+struct TacticalFixture {
+    const char* id;
+    const char* category;
+    const char* fen;
+};
+
+void run_tactical_suite(int depth, std::uint64_t node_limit,
+                        std::uint64_t time_limit_ms,
+                        std::string_view evaluator_name,
+                        const std::string& jsonl_path) {
+    static const std::vector<TacticalFixture> fixtures{
+        {"capture_recapture", "capture_recapture",
+         "q3k3/8/8/8/8/8/8/R3K3 w - - 0 1"},
+        {"hanging_major_piece", "hanging_piece",
+         "r6k/q7/8/8/8/8/R7/7K w - - 0 1"},
+        {"en_passant", "en_passant",
+         "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"},
+        {"quiet_promotion", "quiet_promotion",
+         "7k/P7/8/8/8/8/8/7K b - - 0 1"},
+        {"capture_promotion", "capture_promotion",
+         "1r5k/P7/8/8/8/8/8/7K b - - 0 1"},
+        {"in_check_evasion", "in_check_quiet_evasion",
+         "8/8/8/8/3Q4/8/8/k1K5 b - - 0 1"},
+        {"mate_boundary", "mate_boundary",
+         "7k/8/5KQ1/8/8/8/8/8 w - - 0 1"},
+        {"quiet_control", "quiet_control",
+         "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"}
+    };
+
+    muse::MaterialEvaluator material;
+    muse::MaterialPawnEvaluator material_pawn;
+    const muse::Evaluator& evaluator =
+        evaluator_name == "material-pawn"
+            ? static_cast<const muse::Evaluator&>(material_pawn)
+            : static_cast<const muse::Evaluator&>(material);
+
+    std::ofstream jsonl;
+    if (!jsonl_path.empty()) {
+        jsonl.open(jsonl_path, std::ios::out | std::ios::trunc);
+        if (!jsonl) throw std::runtime_error("Unable to create tactical comparison JSONL");
+        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":1"
+              << ",\"evaluator\":\"" << evaluator_name << "\""
+              << ",\"requested_depth\":" << depth
+              << ",\"node_limit\":" << node_limit
+              << ",\"time_limit_ms\":" << time_limit_ms
+              << ",\"position_count\":" << fixtures.size()
+              << ",\"quiescence_enabled_for_variant\":true}\n";
+    }
+
+    std::size_t changed_moves = 0;
+    std::size_t changed_scores = 0;
+    std::size_t terminal_positions = 0;
+    for (const auto& fixture : fixtures) {
+        muse::Position baseline_position{};
+        if (!muse::parse_fen(fixture.fen, baseline_position) ||
+            !muse::is_position_legal(baseline_position)) {
+            throw std::runtime_error(std::string("Invalid tactical fixture: ") + fixture.id);
+        }
+        const muse::Position original = baseline_position;
+        muse::Position qs_position = baseline_position;
+
+        muse::SearchLimits baseline_limits;
+        baseline_limits.max_depth = depth;
+        baseline_limits.node_limit = node_limit;
+        baseline_limits.time_limit = std::chrono::milliseconds{
+            static_cast<std::chrono::milliseconds::rep>(time_limit_ms)};
+        muse::SearchLimits qs_limits = baseline_limits;
+        qs_limits.quiescence_search = true;
+
+        const auto baseline = muse::search(baseline_position, evaluator, baseline_limits);
+        const auto quiescence = muse::search(qs_position, evaluator, qs_limits);
+        if (!(baseline_position == original) || !(qs_position == original)) {
+            throw std::runtime_error(std::string("Search failed to restore fixture: ") + fixture.id);
+        }
+        if (baseline.terminal != quiescence.terminal) {
+            throw std::runtime_error(std::string("Terminal classification differs by QS mode: ") + fixture.id);
+        }
+
+        const std::string baseline_move =
+            baseline.best_move ? move_name(*baseline.best_move) : "none";
+        const std::string qs_move =
+            quiescence.best_move ? move_name(*quiescence.best_move) : "none";
+        const bool move_changed = baseline_move != qs_move;
+        const bool score_changed = baseline.score != quiescence.score;
+        if (move_changed) ++changed_moves;
+        if (score_changed) ++changed_scores;
+        if (baseline.terminal) ++terminal_positions;
+
+        const auto write_metrics = [](std::ostream& out, const muse::SearchResult& result) {
+            const double seconds = static_cast<double>(result.elapsed.count()) / 1'000'000'000.0;
+            const double nps = seconds > 0.0 ? static_cast<double>(result.nodes) / seconds : 0.0;
+            out << "{\"best_move\":\"" << (result.best_move ? move_name(*result.best_move) : "none") << "\""
+                << ",\"score\":" << result.score
+                << ",\"completed_depth\":" << result.completed_depth
+                << ",\"stop_reason\":\"" << muse::to_string(result.stop_reason) << "\""
+                << ",\"nodes\":" << result.nodes
+                << ",\"quiescence_nodes\":" << result.quiescence_nodes
+                << ",\"elapsed_ns\":" << result.elapsed.count()
+                << ",\"nps\":" << nps
+                << ",\"terminal\":" << (result.terminal ? "true" : "false") << "}";
+        };
+
+        if (jsonl) {
+            jsonl << "{\"event\":\"position_comparison\""
+                  << ",\"position_id\":\"" << fixture.id << "\""
+                  << ",\"category\":\"" << fixture.category << "\""
+                  << ",\"fen\":\"" << fixture.fen << "\""
+                  << ",\"side_to_move\":\""
+                  << (original.side_to_move == muse::Color::white ? "white" : "black") << "\""
+                  << ",\"evaluator\":\"" << evaluator_name << "\""
+                  << ",\"baseline\":";
+            write_metrics(jsonl, baseline);
+            jsonl << ",\"quiescence\":";
+            write_metrics(jsonl, quiescence);
+            jsonl << ",\"best_move_changed\":" << (move_changed ? "true" : "false")
+                  << ",\"score_changed\":" << (score_changed ? "true" : "false")
+                  << ",\"position_restored\":true}\n";
+            jsonl.flush();
+            if (!jsonl) throw std::runtime_error("Failed writing tactical comparison JSONL");
+        }
+
+        std::cout << "position_id=" << fixture.id << '\n'
+                  << "category=" << fixture.category << '\n'
+                  << "side_to_move="
+                  << (original.side_to_move == muse::Color::white ? "white" : "black") << '\n'
+                  << "baseline_move=" << baseline_move << '\n'
+                  << "baseline_score=" << baseline.score << '\n'
+                  << "baseline_depth=" << baseline.completed_depth << '\n'
+                  << "baseline_nodes=" << baseline.nodes << '\n'
+                  << "baseline_qs_nodes=" << baseline.quiescence_nodes << '\n'
+                  << "baseline_stop_reason=" << muse::to_string(baseline.stop_reason) << '\n'
+                  << "qs_move=" << qs_move << '\n'
+                  << "qs_score=" << quiescence.score << '\n'
+                  << "qs_depth=" << quiescence.completed_depth << '\n'
+                  << "qs_nodes=" << quiescence.nodes << '\n'
+                  << "qs_qs_nodes=" << quiescence.quiescence_nodes << '\n'
+                  << "qs_stop_reason=" << muse::to_string(quiescence.stop_reason) << '\n'
+                  << "best_move_changed=" << (move_changed ? "true" : "false") << '\n'
+                  << "score_changed=" << (score_changed ? "true" : "false") << '\n'
+                  << "position_restored=true\n";
+    }
+
+    std::cout << "benchmark=tactical_position_comparison\n"
+              << "suite_version=1\n"
+              << "positions=" << fixtures.size() << '\n'
+              << "evaluator=" << evaluator_name << '\n'
+              << "requested_depth=" << depth << '\n'
+              << "node_limit=" << node_limit << '\n'
+              << "time_limit_ms=" << time_limit_ms << '\n'
+              << "best_move_changes=" << changed_moves << '\n'
+              << "score_changes=" << changed_scores << '\n'
+              << "terminal_positions=" << terminal_positions << '\n'
+              << "jsonl_path=" << (jsonl_path.empty() ? "disabled" : jsonl_path) << '\n';
+    print_environment();
+}
+
+bool parse_tactical_options(int argc, char** argv, int first,
+                            int& depth, std::uint64_t& node_limit,
+                            std::uint64_t& time_limit_ms,
+                            std::string& evaluator_name,
+                            std::string& jsonl_path) {
+    for (int index = first; index < argc;) {
+        const std::string_view option(argv[index]);
+        if (index + 1 >= argc) {
+            std::cerr << "Missing value for tactical-suite option.\n";
+            return false;
+        }
+        if (option == "--evaluator") {
+            evaluator_name = argv[index + 1];
+            if (evaluator_name != "material" && evaluator_name != "material-pawn") {
+                std::cerr << "Evaluator must be 'material' or 'material-pawn'.\n";
+                return false;
+            }
+            index += 2;
+            continue;
+        }
+        if (option == "--jsonl") {
+            jsonl_path = argv[index + 1];
+            if (jsonl_path.empty()) {
+                std::cerr << "JSONL path must not be empty.\n";
+                return false;
+            }
+            index += 2;
+            continue;
+        }
+        std::uint64_t value = 0;
+        if (!parse_positive_u64(argv[index + 1], value)) {
+            std::cerr << "Tactical-suite values must be positive integers.\n";
+            return false;
+        }
+        if (option == "--depth" && value < static_cast<std::uint64_t>(muse::max_search_ply)) {
+            depth = static_cast<int>(value);
+        } else if (option == "--nodes" && value <= 10'000'000) {
+            node_limit = value;
+        } else if (option == "--time-ms" && value <= 3'600'000) {
+            time_limit_ms = value;
+        } else {
+            std::cerr << "Unknown or out-of-range tactical-suite option: " << option << '\n';
+            return false;
+        }
+        index += 2;
+    }
+    return true;
+}
+
 void print_usage(const char* executable) {
     std::cout << "MUSE CHESS ENGINE\n"
               << "Usage:\n"
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search]\n";
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search]\n"
+              << "  " << executable << " --tactical-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -392,6 +601,25 @@ int main(int argc, char** argv) {
                   << "best_move=" << (result.best_move ? move_name(*result.best_move) : "none") << '\n';
         print_environment();
         return 0;
+    }
+
+
+    if (command == "--tactical-suite") {
+        int depth = 4;
+        std::uint64_t node_limit = 50'000;
+        std::uint64_t time_limit_ms = 0;
+        std::string evaluator_name = "material";
+        std::string jsonl_path;
+        if (!parse_tactical_options(argc, argv, 2, depth, node_limit,
+                                    time_limit_ms, evaluator_name, jsonl_path)) return 2;
+        try {
+            run_tactical_suite(depth, node_limit, time_limit_ms,
+                               evaluator_name, jsonl_path);
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Tactical suite failed: " << error.what() << '\n';
+            return 1;
+        }
     }
 
     if (command == "--match") {
