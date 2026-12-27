@@ -390,6 +390,12 @@ MatchGameResult play_game(std::size_t pair_number,
                << ",\"game_id\":\"" << make_game_id(pair_number, a_color) << "\""
                << ",\"pair_id\":" << pair_number
                << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
+               << ",\"a_color\":\"" << (a_color == Color::white ? "white" : "black") << "\""
+               << ",\"fen\":\"" << json_escape(metadata.fen) << "\""
+               << ",\"evaluator\":\"" << (config.paired_qs_comparison ? config.comparison_evaluator : "legacy_pair") << "\""
+               << ",\"a_quiescence_mode\":\"" << (config.paired_qs_comparison ? "full" : (config.quiescence_search ? "full" : "off")) << "\""
+               << ",\"b_quiescence_mode\":\"" << (config.paired_qs_comparison ? "bounded_cap" : (config.quiescence_search ? "full" : "off")) << "\""
+               << ",\"bounded_qs_cap\":" << (config.paired_qs_comparison ? config.bounded_qs_cap : 0)
                << ",\"search_mode\":\"" << (config.history_aware_search ? "history_aware" : "baseline") << "\""
                << ",\"end_reason\":\"" << to_string(adjudication.reason) << "\""
                << ",\"outcome\":\"" << outcome_name << "\""
