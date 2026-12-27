@@ -2,6 +2,7 @@
 #include "muse/rules.hpp"
 #include "muse/search.hpp"
 #include "muse/tactical_fixtures.hpp"
+#include "muse/long_exchange_fixtures.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -173,12 +174,13 @@ void print_environment() {
 
 bool parse_positive_u64(const char* text, std::uint64_t& value);
 
-void run_tactical_suite(int depth, std::uint64_t node_limit,
+template <typename FixtureArray>
+void run_tactical_suite(const FixtureArray& fixtures, std::string_view suite_name,
+                        int depth, std::uint64_t node_limit,
                         std::uint64_t time_limit_ms,
                         int bounded_noncheck_plies,
                         std::string_view evaluator_name,
                         const std::string& jsonl_path) {
-    const auto& fixtures = muse::tactical_fixtures;
     muse::MaterialEvaluator material;
     muse::MaterialPawnEvaluator material_pawn;
     const muse::Evaluator& evaluator =
@@ -191,6 +193,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
         jsonl.open(jsonl_path, std::ios::out | std::ios::trunc);
         if (!jsonl) throw std::runtime_error("Unable to create tactical comparison JSONL");
         jsonl << "{\"event\":\"run_metadata\",\"suite_version\":4"
+              << ",\"suite_name\":\"" << suite_name << "\""
               << ",\"evaluator\":\"" << evaluator_name << "\""
               << ",\"requested_depth\":" << depth
               << ",\"node_limit\":" << node_limit
@@ -283,6 +286,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
                   << ",\"position_id\":\"" << fixture.id << "\""
                   << ",\"category\":\"" << fixture.category << "\""
                   << ",\"rationale\":\"" << fixture.rationale << "\""
+                  << ",\"exchange_line\":\"" << fixture.exchange_line << "\""
                   << ",\"fen\":\"" << fixture.fen << "\""
                   << ",\"side_to_move\":\""
                   << (original.side_to_move == muse::Color::white ? "white" : "black") << "\""
@@ -304,7 +308,8 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     }
 
     std::cout << "benchmark=bounded_tactical_position_comparison\n"
-              << "suite_version=3\n"
+              << "suite_version=4\n"
+              << "suite_name=" << suite_name << '\n'
               << "positions=" << fixtures.size() << '\n'
               << "evaluator=" << evaluator_name << '\n'
               << "requested_depth=" << depth << '\n'
@@ -383,7 +388,8 @@ void print_usage(const char* executable) {
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
               << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search]\n"
-              << "  " << executable << " --tactical-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
+              << "  " << executable << " --tactical-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
+              << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -615,11 +621,32 @@ int main(int argc, char** argv) {
         if (!parse_tactical_options(argc, argv, 2, depth, node_limit,
                                     time_limit_ms, bounded_noncheck_plies, evaluator_name, jsonl_path)) return 2;
         try {
-            run_tactical_suite(depth, node_limit, time_limit_ms,
+            run_tactical_suite(muse::tactical_fixtures, "tactical", depth, node_limit, time_limit_ms,
                                bounded_noncheck_plies, evaluator_name, jsonl_path);
             return 0;
         } catch (const std::exception& error) {
             std::cerr << "Tactical suite failed: " << error.what() << '\n';
+            return 1;
+        }
+    }
+
+
+    if (command == "--long-exchange-suite") {
+        int depth = 4;
+        std::uint64_t node_limit = 50'000;
+        std::uint64_t time_limit_ms = 0;
+        int bounded_noncheck_plies = 2;
+        std::string evaluator_name = "material";
+        std::string jsonl_path;
+        if (!parse_tactical_options(argc, argv, 2, depth, node_limit,
+                                    time_limit_ms, bounded_noncheck_plies, evaluator_name, jsonl_path)) return 2;
+        try {
+            run_tactical_suite(muse::long_exchange_fixtures, "long_exchange", depth,
+                               node_limit, time_limit_ms, bounded_noncheck_plies,
+                               evaluator_name, jsonl_path);
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Long-exchange suite failed: " << error.what() << '\\n';
             return 1;
         }
     }
