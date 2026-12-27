@@ -17,6 +17,7 @@ add_library(muse_engine
     src/match.cpp
     src/search.cpp
     src/position_corpus.cpp
+    src/f5_position_corpus.cpp
 )
 target_include_directories(muse_engine PUBLIC include)
 
@@ -121,3 +122,15 @@ add_test(NAME muse-qs-match-suite-cli-smoke
             --audit-jsonl ${CMAKE_CURRENT_BINARY_DIR}/qs-match-suite-smoke.jsonl)
 set_tests_properties(muse-qs-match-suite-cli-smoke PROPERTIES
     DEPENDS muse-position-corpus-generator-cli-smoke)
+
+add_executable(muse-f5-corpus src/generate_f5_corpus.cpp)
+target_link_libraries(muse-f5-corpus PRIVATE muse_engine)
+
+add_executable(muse-f5-position-corpus-tests tests/test_f5_position_corpus.cpp)
+target_link_libraries(muse-f5-position-corpus-tests PRIVATE muse_engine)
+add_test(NAME muse-f5-position-corpus-tests COMMAND muse-f5-position-corpus-tests)
+
+add_test(NAME muse-f5-corpus-cli-smoke
+    COMMAND muse-f5-corpus
+            ${CMAKE_SOURCE_DIR}/experiments/phase2ff4/f4-position-corpus.tsv
+            ${CMAKE_CURRENT_BINARY_DIR}/f5-position-corpus-smoke.tsv)
