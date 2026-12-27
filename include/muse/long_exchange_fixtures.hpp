@@ -22,7 +22,7 @@ inline constexpr std::array<TacticalFixture, 4> long_exchange_fixtures{{
      "Short control: rook captures the queen and is recaptured; no further recapture remains.",
      "a4d4 h4d4"},
     {"exchange_control_black_2", "exchange_control",
-     "4q1k1/8/8/R3Q2r/8/8/8/K7 b - - 0 1",
+     "6k1/8/8/R3Q2r/8/8/8/K7 b - - 0 1",
      "Mirrored short control with only the initial capture and recapture.",
      "h5e5 a5e5"}
 }};
