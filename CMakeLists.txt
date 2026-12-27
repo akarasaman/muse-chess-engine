@@ -80,3 +80,7 @@ add_test(NAME muse-match-tests COMMAND muse-match-tests)
 add_executable(muse-tactical-tests tests/test_tactical.cpp)
 target_link_libraries(muse-tactical-tests PRIVATE muse_engine)
 add_test(NAME muse-tactical-tests COMMAND muse-tactical-tests)
+
+add_test(NAME muse-tactical-cli-smoke
+    COMMAND muse-engine --tactical-suite --depth 1 --nodes 1000
+            --jsonl ${CMAKE_CURRENT_BINARY_DIR}/tactical-suite-smoke.jsonl)
