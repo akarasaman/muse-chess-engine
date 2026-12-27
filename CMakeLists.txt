@@ -82,5 +82,5 @@ target_link_libraries(muse-tactical-tests PRIVATE muse_engine)
 add_test(NAME muse-tactical-tests COMMAND muse-tactical-tests)
 
 add_test(NAME muse-tactical-cli-smoke
-    COMMAND muse-engine --tactical-suite --depth 1 --nodes 1000
+    COMMAND muse-engine --tactical-suite --depth 1 --nodes 1000 --bounded-plies 1
             --jsonl ${CMAKE_CURRENT_BINARY_DIR}/tactical-suite-smoke.jsonl)
