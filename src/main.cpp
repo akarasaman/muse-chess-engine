@@ -323,6 +323,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
 bool parse_tactical_options(int argc, char** argv, int first,
                             int& depth, std::uint64_t& node_limit,
                             std::uint64_t& time_limit_ms,
+                            int& bounded_noncheck_plies,
                             std::string& evaluator_name,
                             std::string& jsonl_path) {
     for (int index = first; index < argc;) {
@@ -360,6 +361,8 @@ bool parse_tactical_options(int argc, char** argv, int first,
             node_limit = value;
         } else if (option == "--time-ms" && value <= 3'600'000) {
             time_limit_ms = value;
+        } else if (option == "--bounded-plies" && value <= 16) {
+            bounded_noncheck_plies = static_cast<int>(value);
         } else {
             std::cerr << "Unknown or out-of-range tactical-suite option: " << option << '\n';
             return false;
@@ -602,13 +605,14 @@ int main(int argc, char** argv) {
         int depth = 4;
         std::uint64_t node_limit = 50'000;
         std::uint64_t time_limit_ms = 0;
+        int bounded_noncheck_plies = 2;
         std::string evaluator_name = "material";
         std::string jsonl_path;
         if (!parse_tactical_options(argc, argv, 2, depth, node_limit,
-                                    time_limit_ms, evaluator_name, jsonl_path)) return 2;
+                                    time_limit_ms, bounded_noncheck_plies, evaluator_name, jsonl_path)) return 2;
         try {
             run_tactical_suite(depth, node_limit, time_limit_ms,
-                               evaluator_name, jsonl_path);
+                               bounded_noncheck_plies, evaluator_name, jsonl_path);
             return 0;
         } catch (const std::exception& error) {
             std::cerr << "Tactical suite failed: " << error.what() << '\n';
