@@ -3,10 +3,17 @@
 Raw logs from independent target-VM verification runs, saved so they can be
 checked directly (e.g. by ChatGPT) instead of trusting summaries.
 
-Environment for all runs: device=CPU, gpu_name=not_used,
-cuda_available=false, runtime_environment=systemd-nspawn,
-AMD EPYC 9D25, GCC 13.3.0, Linux x86_64. Each JSONL run_metadata line
-carries the same fields plus games_per_minute where applicable.
+Environment for the target-VM runs documented here: device=CPU,
+gpu_name=not_used, cuda_available=false, runtime_environment=systemd-nspawn,
+AMD EPYC 9D25, GCC 13.3.0, Linux x86_64.
+
+Metadata caveat: the tactical-suite JSONL files
+`tactical-{material,material-pawn}-d{1,2,3,4}.jsonl` do not repeat the
+environment fields or games_per_minute in their run_metadata records. Their
+environment is documented by this README and the associated target-VM
+validation report. Future JSONL runs should include
+device/gpu_name/cuda_available/runtime_environment, and games_per_minute
+where applicable, directly in run_metadata.
 
 Regression baselines (Release): Perft d4 = 197281;
 material Search d5 = 44503 nodes / b2b3 / +100;
