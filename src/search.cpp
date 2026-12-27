@@ -54,6 +54,7 @@ struct SearchContext {
     bool has_deadline{false};
     std::uint64_t nodes{0};
     std::uint64_t quiescence_nodes{0};
+    std::uint64_t quiescence_cap_hits{0};
     std::vector<Position> repetition_path;
     bool aborted{false};
     SearchStopReason reason{SearchStopReason::completed};
@@ -145,6 +146,7 @@ Score quiescence(Position& position, SearchContext& context,
         // searches every legal evasion, even after the non-check budget is spent.
         if (context.limits.quiescence_max_noncheck_plies > 0 &&
             noncheck_plies >= context.limits.quiescence_max_noncheck_plies) {
+            ++context.quiescence_cap_hits;
             return best;
         }
     }
@@ -250,6 +252,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
     result.quiescence_nodes = context.quiescence_nodes;
+    result.quiescence_cap_hits = context.quiescence_cap_hits;
         result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         assert(position == original);
@@ -261,6 +264,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
     result.quiescence_nodes = context.quiescence_nodes;
+    result.quiescence_cap_hits = context.quiescence_cap_hits;
         result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         assert(position == original);
@@ -329,6 +333,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     }
     result.nodes = context.nodes;
     result.quiescence_nodes = context.quiescence_nodes;
+    result.quiescence_cap_hits = context.quiescence_cap_hits;
     result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
         context.now() - context.started);
     assert(position == original);
