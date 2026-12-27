@@ -50,3 +50,8 @@ material-pawn Search d5 = 88393 nodes / c2c3 / +106.
 
 Note: endgame_03 ends in 1 ply by insufficient material in suite runs;
 it is kept in logs but excluded from strength readings.
+- phase2fg/results/ — PR #44 (HEAD f1171e5) Full QS vs Bounded QS cap4
+  paired match, 768 games (Primary/Held-out x material/material-pawn,
+  50000 nodes/move). cap4 scored 54.10% overall (+28.6 Elo point
+  estimate; per-evaluator +24.5 / +32.7). See summary.md in that folder
+  for pair-based intervals, colour/category breakdowns, and caveats.
