@@ -144,6 +144,7 @@ void append_audit_metadata(const muse::MatchConfig& config,
                << ",\"bounded_qs_cap\":" << (config.paired_qs_comparison ? config.bounded_qs_cap : 0)
                << ",\"search_mode\":\" 
                << (config.history_aware_search ? "history_aware" : "baseline") << "\""
+               << ",\"games_per_minute\":" << games_per_minute
                << ",\"games_per_minute_including_diagnostics\":" << games_per_minute
                << "}\n";
         output.flush();
