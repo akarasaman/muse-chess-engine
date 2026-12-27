@@ -28,7 +28,7 @@ inline constexpr std::array<TacticalFixture, 10> heldout_exchange_fixtures{{
      "b7e4 c5e4 g5e4"},
 
     {"heldout_bishop_pawn_rook_6", "heldout_exchange_6",
-     "6bk/8/4pn2/8/2B2N2/8/8/K2R4 w - - 0 1",
+     "6bk/8/4pn2/3p4/2B2N2/8/8/K2R4 w - - 0 1",
      "Six-ply non-check chain on d5: Bxd5, exd5, Rxd5, Bxd5, Nxd5, Nxd5.",
      "c4d5 e6d5 d1d5 g8d5 f4d5 f6d5"},
     {"heldout_bishop_pawn_rook_5", "heldout_exchange_5",
