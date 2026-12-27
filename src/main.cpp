@@ -288,8 +288,18 @@ void run_tactical_suite(const FixtureArray& fixtures, std::string_view suite_nam
                   << ",\"category\":\"" << fixture.category << "\""
                   << ",\"rationale\":\"" << fixture.rationale << "\""
                   << ",\"exchange_line\":\"" << fixture.exchange_line << "\""
-                  << ",\"fen\":\"" << fixture.fen << "\""
-                  << ",\"side_to_move\":\""
+                  << ",\"fen\":\"" << fixture.fen << "\"";
+            if constexpr (requires { fixture.seed; fixture.split; fixture.phase; }) {
+                jsonl << ",\"split\":\"" << fixture.split << "\""
+                      << ",\"phase\":\"" << fixture.phase << "\""
+                      << ",\"seed\":" << fixture.seed
+                      << ",\"game_index\":" << fixture.game_index
+                      << ",\"source_ply\":" << fixture.ply
+                      << ",\"source_side_to_move\":\"" << fixture.side_to_move << "\""
+                      << ",\"source_in_check\":" << (fixture.in_check ? "true" : "false")
+                      << ",\"material_summary\":\"" << fixture.material << "\"";
+            }
+            jsonl << ",\"side_to_move\":\""
                   << (original.side_to_move == muse::Color::white ? "white" : "black") << "\""
                   << ",\"evaluator\":\"" << evaluator_name << "\""
                   << ",\"qs_off\":";
