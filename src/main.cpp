@@ -644,7 +644,7 @@ int main(int argc, char** argv) {
             const double games_per_minute = elapsed_minutes > 0.0
                 ? static_cast<double>(summary.games.size()) / elapsed_minutes : 0.0;
             append_audit_metadata(config, games_per_minute);
-            std::cout << "suite_version=1\n";
+            std::cout << "suite_version=2\n";
             return run_match(config, summary, "diverse_match_suite", positions.size(),
                              games_per_minute);
         } catch (const std::exception& error) {
