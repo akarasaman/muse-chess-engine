@@ -115,9 +115,9 @@ set_tests_properties(muse-position-corpus-suite-cli-smoke PROPERTIES
 
 add_test(NAME muse-qs-match-suite-cli-smoke
     COMMAND muse-engine --qs-match-suite
-            \${CMAKE_CURRENT_BINARY_DIR}/f4-position-corpus-smoke.tsv
+            ${CMAKE_CURRENT_BINARY_DIR}/f4-position-corpus-smoke.tsv
             --split heldout --evaluator material --nodes-per-move 1
             --max-plies 2
-            --audit-jsonl \${CMAKE_CURRENT_BINARY_DIR}/qs-match-suite-smoke.jsonl)
+            --audit-jsonl ${CMAKE_CURRENT_BINARY_DIR}/qs-match-suite-smoke.jsonl)
 set_tests_properties(muse-qs-match-suite-cli-smoke PROPERTIES
     DEPENDS muse-position-corpus-generator-cli-smoke)
