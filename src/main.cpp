@@ -667,7 +667,7 @@ int run_match(const muse::MatchConfig& config,
               << "nodes_per_move=" << config.node_limit_per_move << '\n'
               << "max_plies=" << config.max_plies << '\n'
               << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
-              << "quiescence_search=" << (config.quiescence_search ? "true" : "false") << '\n'
+              << "quiescence_search=" << (config.quiescence_search || config.paired_qs_comparison ? "true" : "false") << '\n'
               << "paired_qs_comparison=" << (config.paired_qs_comparison ? "true" : "false") << '\n'
               << "bounded_qs_cap=" << (config.paired_qs_comparison ? config.bounded_qs_cap : 0) << '\n'
               << "candidate_audit_enabled=" << (!config.candidate_audit_jsonl_path.empty() ? "true" : "false") << '\n'
