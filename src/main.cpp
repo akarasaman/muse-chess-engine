@@ -646,7 +646,7 @@ int main(int argc, char** argv) {
                                evaluator_name, jsonl_path);
             return 0;
         } catch (const std::exception& error) {
-            std::cerr << "Long-exchange suite failed: " << error.what() << '\\n';
+            std::cerr << "Long-exchange suite failed: " << error.what() << '\n';
             return 1;
         }
     }
