@@ -165,15 +165,19 @@ int main() {
     check_hanging("hanging_major_piece_a4", 0, 24);
 
     // Both sides' en-passant targets are present as actual legal generated moves.
-    check(has_move(muse::generate_legal_moves(load_fixture("en_passant_black_d3")),
-                   28, 19, false, true), "black e4xd3 en passant is legal");
-    check(has_move(muse::generate_legal_moves(load_fixture("en_passant_black_c3")),
-                   26, 19, false, true), "black c4xd3 en passant is legal");
+    auto ep_black_d3 = load_fixture("en_passant_black_d3");
+    check(has_move(muse::generate_legal_moves(ep_black_d3), 28, 19, false, true),
+          "black e4xd3 en passant is legal");
+    auto ep_black_c3 = load_fixture("en_passant_black_c3");
+    check(has_move(muse::generate_legal_moves(ep_black_c3), 26, 19, false, true),
+          "black c4xd3 en passant is legal");
 
-    check(has_move(muse::generate_legal_moves(load_fixture("promotion_white_direct")),
-                   48, 56, true), "white direct promotion is legal");
-    check(has_move(muse::generate_legal_moves(load_fixture("promotion_black_direct")),
-                   8, 0, true), "black direct promotion is legal");
+    auto promotion_white = load_fixture("promotion_white_direct");
+    check(has_move(muse::generate_legal_moves(promotion_white), 48, 56, true),
+          "white direct promotion is legal");
+    auto promotion_black = load_fixture("promotion_black_direct");
+    check(has_move(muse::generate_legal_moves(promotion_black), 8, 0, true),
+          "black direct promotion is legal");
 
     // Capture/recapture variants must permit the first capture and recapture.
     const auto check_recapture = [&](std::string_view id, muse::Square from,
