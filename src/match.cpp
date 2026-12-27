@@ -390,6 +390,7 @@ MatchGameResult play_game(std::size_t pair_number,
                << ",\"game_id\":\"" << make_game_id(pair_number, a_color) << "\""
                << ",\"pair_id\":" << pair_number
                << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
+               << ",\"category\":\"" << json_escape(metadata.category) << "\""
                << ",\"a_color\":\"" << (a_color == Color::white ? "white" : "black") << "\""
                << ",\"fen\":\"" << json_escape(metadata.fen) << "\""
                << ",\"evaluator\":\"" << (config.paired_qs_comparison ? config.comparison_evaluator : "legacy_pair") << "\""
