@@ -365,8 +365,12 @@ int main() {
             check(from < 64 && to < 64, "held-out move squares are in range");
             check(!muse::in_check(position, position.side_to_move),
                   "held-out exchange ply begins outside check");
-            check(muse::piece_at(position, to) != muse::Piece::none,
-                  "held-out exchange move is a capture");
+            if (muse::piece_at(position, to) == muse::Piece::none) {
+                std::cerr << "Held-out fixture " << fixture.id
+                          << " expected capture at " << uci
+                          << " but target square is empty\\n";
+                check(false, "held-out exchange move is a capture");
+            }
             const auto legal = muse::generate_legal_moves(position);
             const auto found = std::find_if(legal.begin(), legal.end(),
                 [&](const muse::Move& move) {
