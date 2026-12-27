@@ -76,3 +76,7 @@ add_test(NAME muse-game-tests COMMAND muse-game-tests)
 add_executable(muse-match-tests tests/test_match.cpp)
 target_link_libraries(muse-match-tests PRIVATE muse_engine)
 add_test(NAME muse-match-tests COMMAND muse-match-tests)
+
+add_executable(muse-search-cli-tests tests/test_search_cli.cpp)
+target_link_libraries(muse-search-cli-tests PRIVATE muse_engine)
+add_test(NAME muse-search-cli-tests COMMAND muse-search-cli-tests)
