@@ -170,6 +170,8 @@ void print_environment() {
 
 
 
+bool parse_positive_u64(const char* text, std::uint64_t& value);
+
 struct TacticalFixture {
     const char* id;
     const char* category;
