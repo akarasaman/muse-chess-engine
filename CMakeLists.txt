@@ -89,3 +89,8 @@ add_test(NAME muse-long-exchange-cli-smoke
     COMMAND muse-engine --long-exchange-suite --depth 1 --nodes 1000
             --bounded-plies 2
             --jsonl ${CMAKE_CURRENT_BINARY_DIR}/long-exchange-suite-smoke.jsonl)
+
+add_test(NAME muse-heldout-exchange-cli-smoke
+    COMMAND muse-engine --heldout-exchange-suite --depth 1 --nodes 1000
+            --bounded-plies 4
+            --jsonl ${CMAKE_CURRENT_BINARY_DIR}/heldout-exchange-suite-smoke.jsonl)
