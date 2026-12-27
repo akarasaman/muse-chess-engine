@@ -190,7 +190,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     if (!jsonl_path.empty()) {
         jsonl.open(jsonl_path, std::ios::out | std::ios::trunc);
         if (!jsonl) throw std::runtime_error("Unable to create tactical comparison JSONL");
-        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":3"
+        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":4"
               << ",\"evaluator\":\"" << evaluator_name << "\""
               << ",\"requested_depth\":" << depth
               << ",\"node_limit\":" << node_limit
@@ -224,6 +224,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
             << ",\"stop_reason\":\"" << muse::to_string(result.stop_reason) << "\""
             << ",\"nodes\":" << result.nodes
             << ",\"quiescence_nodes\":" << result.quiescence_nodes
+            << ",\"quiescence_cap_hits\":" << result.quiescence_cap_hits
             << ",\"elapsed_ns\":" << result.elapsed.count()
             << ",\"nps\":" << nps
             << ",\"terminal\":" << (result.terminal ? "true" : "false") << "}";
