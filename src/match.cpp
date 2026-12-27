@@ -19,10 +19,14 @@ struct PreparedPosition {
 };
 
 void validate_config(const MatchConfig& config) {
-    if (config.pairs == 0 || config.pairs > 100 ||
+    if (config.pairs == 0 || config.pairs > 200 ||
         config.node_limit_per_move == 0 ||
         config.node_limit_per_move > 10'000'000 ||
-        config.max_plies == 0 || config.max_plies > 1000) {
+        config.max_plies == 0 || config.max_plies > 1000 ||
+        (config.paired_qs_comparison &&
+         ((config.comparison_evaluator != "material" &&
+           config.comparison_evaluator != "material-pawn") ||
+          config.bounded_qs_cap < 1 || config.bounded_qs_cap > 16))) {
         throw std::invalid_argument("Match config is outside supported limits");
     }
 }
@@ -136,7 +140,11 @@ MatchGameResult play_game(std::size_t pair_number,
         const bool a_to_move = position.side_to_move == a_color;
         const std::size_t evaluator_index = a_to_move ? 0U : 1U;
         const Evaluator& evaluator = a_to_move ? evaluator_a : evaluator_b;
-        const char* evaluator_name = a_to_move ? "A/material" : "B/material-pawn";
+        const char* evaluator_name = config.paired_qs_comparison
+            ? (config.comparison_evaluator == "material"
+                ? (a_to_move ? "A/material" : "B/material")
+                : (a_to_move ? "A/material-pawn" : "B/material-pawn"))
+            : (a_to_move ? "A/material" : "B/material-pawn");
         const std::string before_fen = audit ? to_fen(position) : std::string{};
         std::vector<Move> legal_moves;
         std::vector<std::string> immediate_repeat_moves;
@@ -160,7 +168,9 @@ MatchGameResult play_game(std::size_t pair_number,
             {.max_depth = max_search_ply - 1,
              .node_limit = config.node_limit_per_move,
              .history_aware_repetition = config.history_aware_search,
-             .quiescence_search = config.quiescence_search,
+             .quiescence_search = config.quiescence_search || config.paired_qs_comparison,
+             .quiescence_max_noncheck_plies =
+                 config.paired_qs_comparison && !a_to_move ? config.bounded_qs_cap : 0,
              .repetition_history = config.history_aware_search
                  ? history.positions() : std::vector<Position>{},
              .root_candidate_diagnostics = root_candidate_audit ? &root_diagnostics : nullptr});
@@ -168,6 +178,7 @@ MatchGameResult play_game(std::size_t pair_number,
         auto& stats = result.evaluator_stats[evaluator_index];
         stats.nodes += search_result.nodes;
         stats.quiescence_nodes += search_result.quiescence_nodes;
+        stats.quiescence_cap_hits += search_result.quiescence_cap_hits;
         ++stats.searches;
         stats.completed_depth_total += static_cast<std::uint64_t>(
             search_result.completed_depth);
@@ -337,6 +348,13 @@ MatchGameResult play_game(std::size_t pair_number,
                    << ",\"completed_depth\":" << search_result.completed_depth
                    << ",\"nodes\":" << search_result.nodes
                    << ",\"quiescence_nodes\":" << search_result.quiescence_nodes
+                   << ",\"quiescence_cap_hits\":" << search_result.quiescence_cap_hits
+                   << ",\"quiescence_mode\":\""
+                   << (config.paired_qs_comparison
+                       ? (a_to_move ? "full" : "bounded_cap")
+                       : (config.quiescence_search ? "full" : "off")) << "\""
+                   << ",\"quiescence_cap\":"
+                   << (config.paired_qs_comparison && !a_to_move ? config.bounded_qs_cap : 0)
                    << ",\"elapsed_ns\":" << search_result.elapsed.count()
                    << ",\"stop_reason\":\"" << to_string(search_result.stop_reason) << "\""
                    << ",\"legal_move_count\":" << legal_moves.size()
@@ -376,6 +394,18 @@ MatchGameResult play_game(std::size_t pair_number,
                << ",\"end_reason\":\"" << to_string(adjudication.reason) << "\""
                << ",\"outcome\":\"" << outcome_name << "\""
                << ",\"plies\":" << result.plies
+               << ",\"a_nodes\":" << result.evaluator_stats[0].nodes
+               << ",\"a_quiescence_nodes\":" << result.evaluator_stats[0].quiescence_nodes
+               << ",\"a_cap_hits\":" << result.evaluator_stats[0].quiescence_cap_hits
+               << ",\"a_searches\":" << result.evaluator_stats[0].searches
+               << ",\"a_completed_depth_total\":" << result.evaluator_stats[0].completed_depth_total
+               << ",\"a_elapsed_ns\":" << result.evaluator_stats[0].elapsed.count()
+               << ",\"b_nodes\":" << result.evaluator_stats[1].nodes
+               << ",\"b_quiescence_nodes\":" << result.evaluator_stats[1].quiescence_nodes
+               << ",\"b_cap_hits\":" << result.evaluator_stats[1].quiescence_cap_hits
+               << ",\"b_searches\":" << result.evaluator_stats[1].searches
+               << ",\"b_completed_depth_total\":" << result.evaluator_stats[1].completed_depth_total
+               << ",\"b_elapsed_ns\":" << result.evaluator_stats[1].elapsed.count()
                << ",\"repeated_position_fen\":";
         if (repetition_end) *audit << "\"" << json_escape(to_fen(position)) << "\"";
         else *audit << "null";
@@ -419,6 +449,12 @@ MatchSummary run_positions(const MatchConfig& config,
                            std::ostream* root_candidate_audit) {
     MaterialEvaluator evaluator_a;
     MaterialPawnEvaluator evaluator_b;
+    const Evaluator* selected_a = &evaluator_a;
+    const Evaluator* selected_b = &evaluator_b;
+    if (config.paired_qs_comparison) {
+        if (config.comparison_evaluator == "material") selected_b = &evaluator_a;
+        else selected_a = selected_b = &evaluator_b;
+    }
     MatchSummary summary;
     summary.games.reserve(positions.size() * 2);
 
@@ -427,9 +463,9 @@ MatchSummary run_positions(const MatchConfig& config,
         const std::size_t pair_number = index + 1;
         // Both games use the exact same FEN; only evaluator color assignment changes.
         summary.games.push_back(play_game(pair_number, item.metadata, item.position,
-                                          Color::white, config, evaluator_a, evaluator_b, audit, candidate_audit, root_candidate_audit));
+                                          Color::white, config, *selected_a, *selected_b, audit, candidate_audit, root_candidate_audit));
         summary.games.push_back(play_game(pair_number, item.metadata, item.position,
-                                          Color::black, config, evaluator_a, evaluator_b, audit, candidate_audit, root_candidate_audit));
+                                          Color::black, config, *selected_a, *selected_b, audit, candidate_audit, root_candidate_audit));
     }
 
     accumulate_summary(summary);
@@ -488,10 +524,10 @@ MatchSummary run_paired_match(const MatchConfig& config) {
 MatchSummary run_paired_match(
     const MatchConfig& config, const std::vector<MatchPosition>& positions) {
     validate_config(config);
-    if (positions.empty() || positions.size() > 100 ||
+    if (positions.empty() || positions.size() > 200 ||
         config.pairs != positions.size()) {
         throw std::invalid_argument(
-            "Diverse match config pairs must equal the non-empty position count (maximum 100)");
+            "Diverse match config pairs must equal the non-empty position count (maximum 200)");
     }
 
     std::unordered_set<std::string> ids;
