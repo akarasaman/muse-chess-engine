@@ -142,7 +142,7 @@ void append_audit_metadata(const muse::MatchConfig& config,
                << ",\"paired_qs_comparison\":" << (config.paired_qs_comparison ? "true" : "false")
                << ",\"comparison_evaluator\":\"" << (config.paired_qs_comparison ? config.comparison_evaluator : "legacy") << "\""
                << ",\"bounded_qs_cap\":" << (config.paired_qs_comparison ? config.bounded_qs_cap : 0)
-               << ",\"search_mode\":\" 
+               << ",\"search_mode\":\""
                << (config.history_aware_search ? "history_aware" : "baseline") << "\""
                << ",\"games_per_minute\":" << games_per_minute
                << ",\"games_per_minute_including_diagnostics\":" << games_per_minute
