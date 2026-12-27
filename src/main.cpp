@@ -498,7 +498,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --heldout-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --generate-position-corpus <output.tsv>\n"
-              << "  " << executable << " --position-corpus-suite <corpus.tsv> [--depth <depth>] [--nodes <nodes>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
+              << "  " << executable << " --position-corpus-suite <corpus.tsv> [--split all|primary|heldout] [--depth <depth>] [--nodes <nodes>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -747,12 +747,36 @@ int main(int argc, char** argv) {
         int bounded_noncheck_plies = 4;
         std::string evaluator_name = "material";
         std::string jsonl_path;
-        if (!parse_tactical_options(argc, argv, 3, depth, node_limit,
+        std::string split_filter = "all";
+        int options_first = 3;
+        if (argc > 3 && std::string_view(argv[3]) == "--split") {
+            if (argc < 5) {
+                std::cerr << "--split requires all, primary, or heldout.\n";
+                return 2;
+            }
+            split_filter = argv[4];
+            if (split_filter != "all" && split_filter != "primary" &&
+                split_filter != "heldout") {
+                std::cerr << "Unknown F4 split: " << split_filter << '\n';
+                return 2;
+            }
+            options_first = 5;
+        }
+        if (!parse_tactical_options(argc, argv, options_first, depth, node_limit,
                                     time_limit_ms, bounded_noncheck_plies,
                                     evaluator_name, jsonl_path)) return 2;
         try {
-            const auto fixtures = load_f4_corpus(argv[2]);
-            run_tactical_suite(fixtures, "f4_real_position", depth, node_limit,
+            auto fixtures = load_f4_corpus(argv[2]);
+            if (split_filter != "all") {
+                std::vector<OwnedPositionFixture> selected;
+                for (auto& fixture : fixtures) {
+                    if (fixture.split == split_filter)
+                        selected.push_back(std::move(fixture));
+                }
+                fixtures = std::move(selected);
+            }
+            if (fixtures.empty()) throw std::runtime_error("Selected F4 split is empty");
+            run_tactical_suite(fixtures, "f4_real_position_" + split_filter, depth, node_limit,
                                time_limit_ms, bounded_noncheck_plies,
                                evaluator_name, jsonl_path);
             return 0;
