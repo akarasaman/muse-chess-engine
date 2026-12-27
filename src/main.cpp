@@ -175,10 +175,10 @@ bool parse_positive_u64(const char* text, std::uint64_t& value);
 
 void run_tactical_suite(int depth, std::uint64_t node_limit,
                         std::uint64_t time_limit_ms,
+                        int bounded_noncheck_plies,
                         std::string_view evaluator_name,
                         const std::string& jsonl_path) {
     const auto& fixtures = muse::tactical_fixtures;
-
     muse::MaterialEvaluator material;
     muse::MaterialPawnEvaluator material_pawn;
     const muse::Evaluator& evaluator =
@@ -190,24 +190,44 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     if (!jsonl_path.empty()) {
         jsonl.open(jsonl_path, std::ios::out | std::ios::trunc);
         if (!jsonl) throw std::runtime_error("Unable to create tactical comparison JSONL");
-        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":2"
+        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":3"
               << ",\"evaluator\":\"" << evaluator_name << "\""
               << ",\"requested_depth\":" << depth
               << ",\"node_limit\":" << node_limit
               << ",\"time_limit_ms\":" << time_limit_ms
+              << ",\"bounded_noncheck_plies\":" << bounded_noncheck_plies
               << ",\"position_count\":" << fixtures.size()
-              << ",\"device\":\"CPU\""
-              << ",\"gpu_name\":\"not_used\""
+              << ",\"device\":\"CPU\",\"gpu_name\":\"not_used\""
               << ",\"cuda_available\":false"
               << ",\"runtime_environment\":\"" << runtime_environment() << "\""
               << ",\"games_per_minute\":null"
               << ",\"games_per_minute_note\":\"not_applicable_position_suite\""
-              << ",\"quiescence_enabled_for_variant\":true}\n";
+              << ",\"variants\":[\"qs_off\",\"full_qs\",\"bounded_qs\"]}\n";
     }
 
-    std::size_t changed_moves = 0;
-    std::size_t changed_scores = 0;
-    std::size_t terminal_positions = 0;
+    std::size_t full_move_changes = 0;
+    std::size_t full_score_changes = 0;
+    std::size_t bounded_vs_full_move_changes = 0;
+    std::size_t bounded_vs_full_score_changes = 0;
+    std::uint64_t total_full_nodes = 0;
+    std::uint64_t total_bounded_nodes = 0;
+    std::uint64_t total_full_qs_nodes = 0;
+    std::uint64_t total_bounded_qs_nodes = 0;
+
+    const auto write_metrics = [](std::ostream& out, const muse::SearchResult& result) {
+        const double seconds = static_cast<double>(result.elapsed.count()) / 1'000'000'000.0;
+        const double nps = seconds > 0.0 ? static_cast<double>(result.nodes) / seconds : 0.0;
+        out << "{\"best_move\":\"" << (result.best_move ? move_name(*result.best_move) : "none") << "\""
+            << ",\"score\":" << result.score
+            << ",\"completed_depth\":" << result.completed_depth
+            << ",\"stop_reason\":\"" << muse::to_string(result.stop_reason) << "\""
+            << ",\"nodes\":" << result.nodes
+            << ",\"quiescence_nodes\":" << result.quiescence_nodes
+            << ",\"elapsed_ns\":" << result.elapsed.count()
+            << ",\"nps\":" << nps
+            << ",\"terminal\":" << (result.terminal ? "true" : "false") << "}";
+    };
+
     for (const auto& fixture : fixtures) {
         muse::Position baseline_position{};
         if (!muse::parse_fen(std::string(fixture.fen), baseline_position) ||
@@ -215,48 +235,45 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
             throw std::runtime_error(std::string("Invalid tactical fixture: ") + std::string(fixture.id));
         }
         const muse::Position original = baseline_position;
-        muse::Position qs_position = baseline_position;
+        muse::Position full_position = original;
+        muse::Position bounded_position = original;
 
         muse::SearchLimits baseline_limits;
         baseline_limits.max_depth = depth;
         baseline_limits.node_limit = node_limit;
         baseline_limits.time_limit = std::chrono::milliseconds{
             static_cast<std::chrono::milliseconds::rep>(time_limit_ms)};
-        muse::SearchLimits qs_limits = baseline_limits;
-        qs_limits.quiescence_search = true;
+        muse::SearchLimits full_limits = baseline_limits;
+        full_limits.quiescence_search = true;
+        muse::SearchLimits bounded_limits = full_limits;
+        bounded_limits.quiescence_max_noncheck_plies = bounded_noncheck_plies;
 
         const auto baseline = muse::search(baseline_position, evaluator, baseline_limits);
-        const auto quiescence = muse::search(qs_position, evaluator, qs_limits);
-        if (!(baseline_position == original) || !(qs_position == original)) {
+        const auto full = muse::search(full_position, evaluator, full_limits);
+        const auto bounded = muse::search(bounded_position, evaluator, bounded_limits);
+        if (!(baseline_position == original) || !(full_position == original) ||
+            !(bounded_position == original)) {
             throw std::runtime_error(std::string("Search failed to restore fixture: ") + std::string(fixture.id));
         }
-        if (baseline.terminal != quiescence.terminal) {
+        if (baseline.terminal != full.terminal || baseline.terminal != bounded.terminal) {
             throw std::runtime_error(std::string("Terminal classification differs by QS mode: ") + std::string(fixture.id));
         }
 
-        const std::string baseline_move =
-            baseline.best_move ? move_name(*baseline.best_move) : "none";
-        const std::string qs_move =
-            quiescence.best_move ? move_name(*quiescence.best_move) : "none";
-        const bool move_changed = baseline_move != qs_move;
-        const bool score_changed = baseline.score != quiescence.score;
-        if (move_changed) ++changed_moves;
-        if (score_changed) ++changed_scores;
-        if (baseline.terminal) ++terminal_positions;
-
-        const auto write_metrics = [](std::ostream& out, const muse::SearchResult& result) {
-            const double seconds = static_cast<double>(result.elapsed.count()) / 1'000'000'000.0;
-            const double nps = seconds > 0.0 ? static_cast<double>(result.nodes) / seconds : 0.0;
-            out << "{\"best_move\":\"" << (result.best_move ? move_name(*result.best_move) : "none") << "\""
-                << ",\"score\":" << result.score
-                << ",\"completed_depth\":" << result.completed_depth
-                << ",\"stop_reason\":\"" << muse::to_string(result.stop_reason) << "\""
-                << ",\"nodes\":" << result.nodes
-                << ",\"quiescence_nodes\":" << result.quiescence_nodes
-                << ",\"elapsed_ns\":" << result.elapsed.count()
-                << ",\"nps\":" << nps
-                << ",\"terminal\":" << (result.terminal ? "true" : "false") << "}";
-        };
+        const std::string baseline_move = baseline.best_move ? move_name(*baseline.best_move) : "none";
+        const std::string full_move = full.best_move ? move_name(*full.best_move) : "none";
+        const std::string bounded_move = bounded.best_move ? move_name(*bounded.best_move) : "none";
+        const bool full_move_changed = baseline_move != full_move;
+        const bool full_score_changed = baseline.score != full.score;
+        const bool bounded_move_changed = full_move != bounded_move;
+        const bool bounded_score_changed = full.score != bounded.score;
+        if (full_move_changed) ++full_move_changes;
+        if (full_score_changed) ++full_score_changes;
+        if (bounded_move_changed) ++bounded_vs_full_move_changes;
+        if (bounded_score_changed) ++bounded_vs_full_score_changes;
+        total_full_nodes += full.nodes;
+        total_bounded_nodes += bounded.nodes;
+        total_full_qs_nodes += full.quiescence_nodes;
+        total_bounded_qs_nodes += bounded.quiescence_nodes;
 
         if (jsonl) {
             jsonl << "{\"event\":\"position_comparison\""
@@ -267,48 +284,38 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
                   << ",\"side_to_move\":\""
                   << (original.side_to_move == muse::Color::white ? "white" : "black") << "\""
                   << ",\"evaluator\":\"" << evaluator_name << "\""
-                  << ",\"baseline\":";
+                  << ",\"qs_off\":";
             write_metrics(jsonl, baseline);
-            jsonl << ",\"quiescence\":";
-            write_metrics(jsonl, quiescence);
-            jsonl << ",\"best_move_changed\":" << (move_changed ? "true" : "false")
-                  << ",\"score_changed\":" << (score_changed ? "true" : "false")
+            jsonl << ",\"full_qs\":";
+            write_metrics(jsonl, full);
+            jsonl << ",\"bounded_qs\":";
+            write_metrics(jsonl, bounded);
+            jsonl << ",\"full_qs_move_changed\":" << (full_move_changed ? "true" : "false")
+                  << ",\"full_qs_score_changed\":" << (full_score_changed ? "true" : "false")
+                  << ",\"bounded_vs_full_move_changed\":" << (bounded_move_changed ? "true" : "false")
+                  << ",\"bounded_vs_full_score_changed\":" << (bounded_score_changed ? "true" : "false")
                   << ",\"position_restored\":true}\n";
             jsonl.flush();
-            if (!jsonl) throw std::runtime_error("Failed writing tactical comparison JSONL");
+            if (!jsonl) throw std::runtime_error("Failed writing bounded tactical comparison JSONL");
         }
-
-        std::cout << "position_id=" << fixture.id << '\n'
-                  << "category=" << fixture.category << '\n'
-                  << "side_to_move="
-                  << (original.side_to_move == muse::Color::white ? "white" : "black") << '\n'
-                  << "baseline_move=" << baseline_move << '\n'
-                  << "baseline_score=" << baseline.score << '\n'
-                  << "baseline_depth=" << baseline.completed_depth << '\n'
-                  << "baseline_nodes=" << baseline.nodes << '\n'
-                  << "baseline_qs_nodes=" << baseline.quiescence_nodes << '\n'
-                  << "baseline_stop_reason=" << muse::to_string(baseline.stop_reason) << '\n'
-                  << "qs_move=" << qs_move << '\n'
-                  << "qs_score=" << quiescence.score << '\n'
-                  << "qs_depth=" << quiescence.completed_depth << '\n'
-                  << "qs_nodes=" << quiescence.nodes << '\n'
-                  << "qs_qs_nodes=" << quiescence.quiescence_nodes << '\n'
-                  << "qs_stop_reason=" << muse::to_string(quiescence.stop_reason) << '\n'
-                  << "best_move_changed=" << (move_changed ? "true" : "false") << '\n'
-                  << "score_changed=" << (score_changed ? "true" : "false") << '\n'
-                  << "position_restored=true\n";
     }
 
-    std::cout << "benchmark=tactical_position_comparison\n"
-              << "suite_version=2\n"
+    std::cout << "benchmark=bounded_tactical_position_comparison\n"
+              << "suite_version=3\n"
               << "positions=" << fixtures.size() << '\n'
               << "evaluator=" << evaluator_name << '\n'
               << "requested_depth=" << depth << '\n'
               << "node_limit=" << node_limit << '\n'
               << "time_limit_ms=" << time_limit_ms << '\n'
-              << "best_move_changes=" << changed_moves << '\n'
-              << "score_changes=" << changed_scores << '\n'
-              << "terminal_positions=" << terminal_positions << '\n'
+              << "bounded_noncheck_plies=" << bounded_noncheck_plies << '\n'
+              << "full_qs_move_changes_vs_off=" << full_move_changes << '\n'
+              << "full_qs_score_changes_vs_off=" << full_score_changes << '\n'
+              << "bounded_move_changes_vs_full=" << bounded_vs_full_move_changes << '\n'
+              << "bounded_score_changes_vs_full=" << bounded_vs_full_score_changes << '\n'
+              << "full_qs_nodes_total=" << total_full_nodes << '\n'
+              << "bounded_qs_nodes_total=" << total_bounded_nodes << '\n'
+              << "full_qs_nodes_in_qs=" << total_full_qs_nodes << '\n'
+              << "bounded_qs_nodes_in_qs=" << total_bounded_qs_nodes << '\n'
               << "jsonl_path=" << (jsonl_path.empty() ? "disabled" : jsonl_path) << '\n';
     print_environment();
 }
