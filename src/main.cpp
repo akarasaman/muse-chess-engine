@@ -213,6 +213,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     std::uint64_t total_bounded_nodes = 0;
     std::uint64_t total_full_qs_nodes = 0;
     std::uint64_t total_bounded_qs_nodes = 0;
+    std::uint64_t total_bounded_cap_hits = 0;
 
     const auto write_metrics = [](std::ostream& out, const muse::SearchResult& result) {
         const double seconds = static_cast<double>(result.elapsed.count()) / 1'000'000'000.0;
@@ -274,6 +275,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
         total_bounded_nodes += bounded.nodes;
         total_full_qs_nodes += full.quiescence_nodes;
         total_bounded_qs_nodes += bounded.quiescence_nodes;
+        total_bounded_cap_hits += bounded.quiescence_cap_hits;
 
         if (jsonl) {
             jsonl << "{\"event\":\"position_comparison\""
@@ -316,6 +318,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
               << "bounded_qs_nodes_total=" << total_bounded_nodes << '\n'
               << "full_qs_nodes_in_qs=" << total_full_qs_nodes << '\n'
               << "bounded_qs_nodes_in_qs=" << total_bounded_qs_nodes << '\n'
+              << "bounded_qs_cap_hits_total=" << total_bounded_cap_hits << '\n'
               << "jsonl_path=" << (jsonl_path.empty() ? "disabled" : jsonl_path) << '\n';
     print_environment();
 }
