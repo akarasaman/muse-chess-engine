@@ -1,5 +1,6 @@
 #include "muse/f5_position_corpus.hpp"
 #include "muse/rules.hpp"
+#include <array>
 #include <fstream>
 #include <iostream>
 #include <sstream>
