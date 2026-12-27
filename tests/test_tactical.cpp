@@ -116,7 +116,7 @@ int main() {
           "mate-boundary side to move is not already in check");
     auto mate_moves = muse::generate_legal_moves(mate_boundary);
     check(!mate_moves.empty(), "mate-boundary root is not terminal");
-    check(has_move(mate_moves, 45, 54), "mate-in-one queen move is legal");
+    check(has_move(mate_moves, 46, 54), "mate-in-one queen move is legal");
     const auto mate_move = *std::find_if(mate_moves.begin(), mate_moves.end(),
         [](const muse::Move& move) { return move.from == 46 && move.to == 54; });
     muse::UndoState mate_undo;
