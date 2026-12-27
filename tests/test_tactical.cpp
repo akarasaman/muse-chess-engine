@@ -8,7 +8,7 @@
 namespace {
 void check(bool condition, const char* message) {
     if (!condition) {
-        std::cerr << "FAIL: " << message << '\\n';
+        std::cerr << "FAIL: " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
@@ -118,7 +118,7 @@ int main() {
     check(!mate_moves.empty(), "mate-boundary root is not terminal");
     check(has_move(mate_moves, 45, 54), "mate-in-one queen move is legal");
     const auto mate_move = *std::find_if(mate_moves.begin(), mate_moves.end(),
-        [](const muse::Move& move) { return move.from == 45 && move.to == 54; });
+        [](const muse::Move& move) { return move.from == 46 && move.to == 54; });
     muse::UndoState mate_undo;
     check(muse::make_move(mate_boundary, mate_move, mate_undo),
           "mate-in-one candidate applies");
@@ -154,6 +154,6 @@ int main() {
               "QS comparison respects the shared node budget");
     }
 
-    std::cout << "Tactical comparison search and fixture audit tests passed\\n";
+    std::cout << "Tactical comparison search and fixture audit tests passed\n";
     return EXIT_SUCCESS;
 }
