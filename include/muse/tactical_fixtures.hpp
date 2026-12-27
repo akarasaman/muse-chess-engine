@@ -65,7 +65,7 @@ inline constexpr std::array<TacticalFixture, 32> tactical_fixtures{{
      "7k/8/8/6r1/7q/5N2/8/K7 w - - 0 1",
      "White knight f3 attacks the rook on g5 and queen on h4."},
     {"fork_knight_b4", "fork",
-     "7k/2r5/3q4/8/1N6/8/8/K7 w - - 0 1",
+     "7k/8/2r5/3q4/1N6/8/8/K7 w - - 0 1",
      "White knight b4 attacks the queen on d5 and rook on c7."},
     {"fork_knight_d4", "fork",
      "7k/8/8/5q2/3N4/5r2/8/K7 w - - 0 1",
