@@ -68,21 +68,21 @@ int main() {
     ZeroEvaluator zero;
     auto start = muse::starting_position();
     const auto original = start;
-    const auto result = muse::search(start, zero, {.max_depth=3});
+    const auto result = muse::search(start, zero, {.max_depth=3, .quiescence_search=false});
     check(result.best_move.has_value(), "nonterminal root returns a move");
     check(result.completed_depth == 3, "iterative deepening completes requested depth");
     check(result.score == 0, "zero evaluator returns zero score");
     check(start == original, "search restores the exact root position");
 
     auto repeated_position = muse::starting_position();
-    const auto repeated = muse::search(repeated_position, zero, {.max_depth=3});
+    const auto repeated = muse::search(repeated_position, zero, {.max_depth=3, .quiescence_search=false});
     check(repeated.best_move == result.best_move && repeated.score == result.score &&
           repeated.nodes == result.nodes && repeated.completed_depth == result.completed_depth,
           "identical node-unbounded searches are deterministic");
 
     auto limited = muse::starting_position();
     const auto limited_original = limited;
-    const auto stopped = muse::search(limited, zero, {.max_depth=8, .node_limit=1});
+    const auto stopped = muse::search(limited, zero, {.max_depth=8, .node_limit=1, .quiescence_search=false});
     check(stopped.best_move.has_value(), "node interruption retains legal fallback");
     check(stopped.completed_depth == 0, "interrupted first iteration is not published");
     check(stopped.stop_reason == muse::SearchStopReason::node_limit, "node limit is reported");
@@ -92,7 +92,7 @@ int main() {
     auto deeper_limited = muse::starting_position();
     const auto deeper_original = deeper_limited;
     const auto interrupted_depth_two = muse::search(deeper_limited, zero,
-                                                     {.max_depth=8, .node_limit=21});
+                                                     {.max_depth=8, .node_limit=21, .quiescence_search=false});
     check(interrupted_depth_two.completed_depth == 1,
           "interrupted depth two retains the completed depth-one result");
     check(interrupted_depth_two.stop_reason == muse::SearchStopReason::node_limit,
@@ -102,19 +102,19 @@ int main() {
 
     muse::Position mate;
     check(muse::parse_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1", mate), "mate FEN parses");
-    const auto mate_result = muse::search(mate, zero, {.max_depth=4});
+    const auto mate_result = muse::search(mate, zero, {.max_depth=4, .quiescence_search=false});
     check(mate_result.terminal && !mate_result.best_move, "checkmate root is explicit terminal");
     check(mate_result.score == -muse::mate_score, "checkmate root receives negative mate score");
 
     muse::Position stale;
     check(muse::parse_fen("7k/5Q2/5K2/8/8/8/8/8 b - - 0 1", stale), "stalemate FEN parses");
-    const auto stale_result = muse::search(stale, zero, {.max_depth=4});
+    const auto stale_result = muse::search(stale, zero, {.max_depth=4, .quiescence_search=false});
     check(stale_result.terminal && !stale_result.best_move, "stalemate root is explicit terminal");
     check(stale_result.score == 0, "stalemate is a draw");
 
     muse::Position horizon_mate;
     check(muse::parse_fen("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", horizon_mate), "mate-in-one FEN parses");
-    const auto mate_in_one = muse::search(horizon_mate, zero, {.max_depth=1});
+    const auto mate_in_one = muse::search(horizon_mate, zero, {.max_depth=1, .quiescence_search=false});
     check(mate_in_one.best_move.has_value(), "mate-in-one position returns a move");
     check(mate_in_one.score == muse::mate_score - 1,
           "mate at the first child receives the correct ply-adjusted score");
@@ -123,7 +123,7 @@ int main() {
     muse::Position mate_in_two_position;
     check(muse::parse_fen("8/8/8/8/8/8/8/k2KQ3 w - - 0 1", mate_in_two_position),
           "mate-in-two FEN parses");
-    const auto mate_in_two = muse::search(mate_in_two_position, zero, {.max_depth=3});
+    const auto mate_in_two = muse::search(mate_in_two_position, zero, {.max_depth=3, .quiescence_search=false});
     check(mate_in_two.score == muse::mate_score - 3,
           "mate in two is scored below mate in one by two plies");
     check(mate_in_two.score < mate_in_one.score,
@@ -133,7 +133,7 @@ int main() {
     muse::Position forced_loss;
     check(muse::parse_fen("8/8/8/8/3Q4/8/8/k1K5 b - - 0 1", forced_loss),
           "forced-loss FEN parses");
-    const auto delayed_loss = muse::search(forced_loss, zero, {.max_depth=2});
+    const auto delayed_loss = muse::search(forced_loss, zero, {.max_depth=2, .quiescence_search=false});
     check(delayed_loss.score == -muse::mate_score + 2,
           "a forced loss is scored by the actual mate distance");
 
@@ -143,7 +143,7 @@ int main() {
     const auto invalid_original = invalid_position;
     bool rejected_score = false;
     try {
-        (void)muse::search(invalid_position, invalid_evaluator, {.max_depth=1});
+        (void)muse::search(invalid_position, invalid_evaluator, {.max_depth=1, .quiescence_search=false});
     } catch (const std::out_of_range&) {
         rejected_score = true;
     }
@@ -175,7 +175,7 @@ int main() {
             reference_move = move;
         }
     }
-    const auto alpha_beta = muse::search(comparison_position, material, {.max_depth=2});
+    const auto alpha_beta = muse::search(comparison_position, material, {.max_depth=2, .quiescence_search=false});
     check(alpha_beta.score == reference_best, "Alpha-Beta score matches unpruned reference");
     check(alpha_beta.best_move == reference_move, "Alpha-Beta move matches deterministic reference");
 
@@ -184,7 +184,7 @@ int main() {
     auto traced_position = comparison_position;
     const auto traced = muse::search(
         traced_position, material,
-        {.max_depth=2, .root_candidate_diagnostics=&root_trace});
+        {.max_depth=2, .quiescence_search=false, .root_candidate_diagnostics=&root_trace});
     check(traced.best_move == alpha_beta.best_move && traced.score == alpha_beta.score &&
               traced.nodes == alpha_beta.nodes,
           "root diagnostics do not change search result or node count");
@@ -226,7 +226,7 @@ int main() {
     const auto second_occurrence = muse::search(
         repetition_root, negative,
         {.max_depth=1,
-         .history_aware_repetition=true,
+         .history_aware_repetition=true, .quiescence_search=false,
          .repetition_history=second_occurrence_history});
     check(second_occurrence.score == 100,
           "second occurrence is not treated as a draw");
@@ -234,14 +234,14 @@ int main() {
     const auto third_occurrence = muse::search(
         repetition_root, negative,
         {.max_depth=1,
-         .history_aware_repetition=true,
+         .history_aware_repetition=true, .quiescence_search=false,
          .repetition_history=third_occurrence_history});
     check(third_occurrence.score == 0,
           "third occurrence formed by root history plus search path is a draw");
     const auto forced_third_occurrence = muse::search(
         repetition_root, negative,
         {.max_depth=1,
-         .history_aware_repetition=true,
+         .history_aware_repetition=true, .quiescence_search=false,
          .repetition_history=third_occurrence_history,
          .forced_root_move=repetition_root_moves.front()});
     check(forced_third_occurrence.best_move == repetition_root_moves.front() &&
@@ -255,7 +255,7 @@ int main() {
         (void)muse::search(
             invalid_history_position, negative,
             {.max_depth=1,
-             .history_aware_repetition=true,
+             .history_aware_repetition=true, .quiescence_search=false,
              .repetition_history=second_occurrence_history});
     } catch (const std::invalid_argument&) {
         invalid_history_rejected = true;
@@ -269,7 +269,7 @@ int main() {
         interrupted_history_position, negative,
         {.max_depth=4,
          .node_limit=2,
-         .history_aware_repetition=true,
+         .history_aware_repetition=true, .quiescence_search=false,
          .repetition_history={interrupted_history_position}});
     check(interrupted_history.stop_reason == muse::SearchStopReason::node_limit,
           "history-aware search reports node-limit interruption");
@@ -284,7 +284,7 @@ int main() {
         (void)muse::search(
             throwing_history_position, throwing_history_evaluator,
             {.max_depth=2,
-             .history_aware_repetition=true,
+             .history_aware_repetition=true, .quiescence_search=false,
              .repetition_history={throwing_history_position}});
     } catch (const std::out_of_range&) {
         history_exception_observed = true;
@@ -299,7 +299,7 @@ int main() {
     const auto cutoff_history_result = muse::search(
         cutoff_history_position, negative,
         {.max_depth=4,
-         .history_aware_repetition=true,
+         .history_aware_repetition=true, .quiescence_search=false,
          .repetition_history={cutoff_history_position}});
     check(cutoff_history_result.completed_depth == 4,
           "history-aware search completes through alpha-beta cutoff paths");
@@ -309,7 +309,7 @@ int main() {
     auto explicit_baseline_position = muse::starting_position();
     const auto explicit_baseline = muse::search(
         explicit_baseline_position, zero,
-        {.max_depth=3, .history_aware_repetition=false});
+        {.max_depth=3, .history_aware_repetition=false, .quiescence_search=false});
     check(explicit_baseline.best_move == result.best_move &&
               explicit_baseline.score == result.score &&
               explicit_baseline.nodes == result.nodes,
@@ -326,7 +326,7 @@ int main() {
     const auto fake_clock_original = fake_clock_position;
     const auto fake_timed = muse::search(
         fake_clock_position, zero,
-        {.max_depth=4, .time_limit=std::chrono::milliseconds{1}, .clock_now=fake_now});
+        {.max_depth=4, .time_limit=std::chrono::milliseconds{1}, .clock_now=fake_now, .quiescence_search=false});
     check(fake_timed.stop_reason == muse::SearchStopReason::time_limit,
           "injected clock deterministically triggers the deadline");
     check(fake_timed.completed_depth == 0 && fake_timed.best_move.has_value(),
@@ -345,7 +345,7 @@ int main() {
     const auto tree_clock_original = tree_clock_position;
     const auto tree_timed = muse::search(
         tree_clock_position, zero,
-        {.max_depth=4, .time_limit=std::chrono::milliseconds{3}, .clock_now=tree_now});
+        {.max_depth=4, .time_limit=std::chrono::milliseconds{3}, .clock_now=tree_now, .quiescence_search=false});
     check(tree_timed.stop_reason == muse::SearchStopReason::time_limit,
           "injected clock expires at the first recursive-node poll");
     check(tree_timed.nodes == 2 && tree_timed.completed_depth == 0,
@@ -356,7 +356,7 @@ int main() {
     // A real-clock smoke test complements the deterministic clock test.
     auto timed_position = muse::starting_position();
     const auto timed = muse::search(timed_position, zero,
-                                    {.max_depth=40, .time_limit=std::chrono::milliseconds{1}});
+                                    {.max_depth=40, .time_limit=std::chrono::milliseconds{1}, .quiescence_search=false});
     check(timed.best_move.has_value(), "timed search retains a legal move");
     check(timed.stop_reason == muse::SearchStopReason::time_limit,
           "real-clock smoke test reaches its deadline");
@@ -371,7 +371,7 @@ int main() {
     const auto forced_moves = muse::generate_legal_moves(forced_position);
     const auto forced = muse::search(
         forced_position, zero,
-        {.max_depth=2, .forced_root_move=forced_moves.front()});
+        {.max_depth=2, .quiescence_search=false, .forced_root_move=forced_moves.front()});
     check(forced.best_move == forced_moves.front(),
           "forced-root search returns the requested legal candidate");
     check(forced.completed_depth == 2 && forced.stop_reason == muse::SearchStopReason::depth_limit,
@@ -386,7 +386,7 @@ int main() {
     bool illegal_forced_rejected = false;
     try {
         (void)muse::search(illegal_forced_position, zero,
-                           {.max_depth=1, .forced_root_move=illegal_move});
+                           {.max_depth=1, .quiescence_search=false, .forced_root_move=illegal_move});
     } catch (const std::invalid_argument&) {
         illegal_forced_rejected = true;
     }
@@ -394,14 +394,32 @@ int main() {
           "forced-root search rejects a move that is not legal at the root");
 
 
-    // Quiescence is opt-in and the disabled path remains unchanged.
+    // Legacy-behavior unit tests opt out explicitly; default adoption is tested below.
     auto qs_disabled_position = muse::starting_position();
-    const auto qs_disabled = muse::search(qs_disabled_position, zero, {.max_depth=3});
+    const auto qs_disabled = muse::search(qs_disabled_position, zero, {.max_depth=3, .quiescence_search=false});
     check(qs_disabled.quiescence_nodes == 0 &&
               qs_disabled.best_move == result.best_move &&
               qs_disabled.score == result.score &&
               qs_disabled.nodes == result.nodes,
           "quiescence disabled preserves baseline result and reports zero QS nodes");
+
+    // The public default is bounded cap4; explicit opt-out remains available.
+    muse::SearchLimits default_limits;
+    check(default_limits.quiescence_search &&
+              default_limits.quiescence_max_noncheck_plies == 4,
+          "SearchLimits defaults to bounded cap4 quiescence");
+    muse::Position default_qs_position;
+    check(muse::parse_fen("r6k/q7/8/8/8/8/R7/7K w - - 0 1", default_qs_position),
+          "default-QS capture fixture parses");
+    const auto default_qs = muse::search(default_qs_position, material,
+                                         {.max_depth=1});
+    check(default_qs.quiescence_nodes > 0 &&
+              default_qs.quiescence_cap_hits > 0,
+          "default search activates bounded cap4 quiescence");
+    const auto explicit_off = muse::search(default_qs_position, material,
+        {.max_depth=1, .quiescence_search=false});
+    check(explicit_off.quiescence_nodes == 0,
+          "explicit QS-off control disables quiescence");
 
     // A rook capture that can be immediately recaptured is resolved beyond depth one.
     muse::Position recapture;
@@ -412,7 +430,7 @@ int main() {
         [](const muse::Move& move) { return move.from == 8 && move.to == 48; });
     check(rook_takes_queen != recapture_moves.end(), "rook capture of queen is legal");
     const auto recapture_baseline = muse::search(
-        recapture, material, {.max_depth=1, .forced_root_move=*rook_takes_queen});
+        recapture, material, {.max_depth=1, .quiescence_search=false, .forced_root_move=*rook_takes_queen});
     const auto recapture_qs = muse::search(
         recapture, material,
         {.max_depth=1, .quiescence_search=true, .forced_root_move=*rook_takes_queen});
@@ -430,7 +448,7 @@ int main() {
         [](const muse::Move& move) { return move.from == 51 && move.to == 35; });
     check(double_push != ep_moves.end(), "black double pawn push is legal");
     const auto ep_baseline = muse::search(
-        en_passant, material, {.max_depth=1, .forced_root_move=*double_push});
+        en_passant, material, {.max_depth=1, .quiescence_search=false, .forced_root_move=*double_push});
     const auto ep_qs = muse::search(
         en_passant, material,
         {.max_depth=1, .quiescence_search=true, .forced_root_move=*double_push});
@@ -446,7 +464,7 @@ int main() {
         [](const muse::Move& move) { return move.from == 63 && move.to == 62; });
     check(king_step != quiet_promotion_moves.end(), "black king step is legal");
     const auto quiet_promo_baseline = muse::search(
-        quiet_promotion, material, {.max_depth=1, .forced_root_move=*king_step});
+        quiet_promotion, material, {.max_depth=1, .quiescence_search=false, .forced_root_move=*king_step});
     const auto quiet_promo_qs = muse::search(
         quiet_promotion, material,
         {.max_depth=1, .quiescence_search=true, .forced_root_move=*king_step});
@@ -465,7 +483,7 @@ int main() {
           "capture-promotion setup king step is legal");
     const auto capture_promo_baseline = muse::search(
         capture_promotion, material,
-        {.max_depth=1, .forced_root_move=*king_step_for_capture_promo});
+        {.max_depth=1, .quiescence_search=false, .forced_root_move=*king_step_for_capture_promo});
     const auto capture_promo_qs = muse::search(
         capture_promotion, material,
         {.max_depth=1, .quiescence_search=true,
