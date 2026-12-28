@@ -25,6 +25,8 @@ void validate_config(const MatchConfig& config) {
         config.node_limit_per_move == 0 ||
         config.node_limit_per_move > 10'000'000 ||
         config.max_plies == 0 || config.max_plies > 1000 ||
+        config.quiescence_max_noncheck_plies < 0 ||
+        config.quiescence_max_noncheck_plies > 16 ||
         (config.paired_qs_comparison &&
          ((config.comparison_evaluator != "material" &&
            config.comparison_evaluator != "material-pawn") ||
@@ -274,6 +276,8 @@ MatchGameResult play_game(std::size_t pair_number,
                                 {.max_depth = target_depth,
                                  .node_limit = config.node_limit_per_move,
                                  .history_aware_repetition = true,
+                                 .quiescence_search = config.quiescence_search,
+                                 .quiescence_max_noncheck_plies = config.quiescence_max_noncheck_plies,
                                  .repetition_history = history.positions(),
                                  .forced_root_move = candidate_move});
                         } catch (const std::exception& error) {
