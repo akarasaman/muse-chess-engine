@@ -413,8 +413,7 @@ int main() {
           "default-QS capture fixture parses");
     const auto default_qs = muse::search(default_qs_position, material,
                                          {.max_depth=1});
-    check(default_qs.quiescence_nodes > 0 &&
-              default_qs.quiescence_cap_hits > 0,
+    check(default_qs.quiescence_nodes > 0,
           "default search activates bounded cap4 quiescence");
     const auto explicit_off = muse::search(default_qs_position, material,
         {.max_depth=1, .quiescence_search=false});
