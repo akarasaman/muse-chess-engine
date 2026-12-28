@@ -214,26 +214,26 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     if (!jsonl_path.empty()) {
         jsonl.open(jsonl_path, std::ios::out | std::ios::trunc);
         if (!jsonl) throw std::runtime_error("Unable to create tactical comparison JSONL");
-        jsonl << "{\\"event\\":\\"run_metadata\\",\\"suite_version\\":2"
-              << ",\\"evaluator\\":\\"" << evaluator_name << "\\""
-              << ",\\"requested_depth\\":" << depth
-              << ",\\"node_limit\\":" << node_limit
-              << ",\\"time_limit_ms\\":" << time_limit_ms
-              << ",\\"position_count\\":" << fixtures.size()
-              << ",\\"white_to_move_count\\":" << white_to_move
-              << ",\\"black_to_move_count\\":" << black_to_move
-              << ",\\"tactical_white_to_move_count\\":" << tactical_white_to_move
-              << ",\\"tactical_black_to_move_count\\":" << tactical_black_to_move
-              << ",\\"quiet_control_white_to_move_count\\":" << control_white_to_move
-              << ",\\"quiet_control_black_to_move_count\\":" << control_black_to_move
-              << ",\\"side_to_move_balance_note\\":\\"unbalanced_tactical_stratum_report_separately\\""
-              << ",\\"device\\":\\"CPU\\""
-              << ",\\"gpu_name\\":\\"not_used\\""
-              << ",\\"cuda_available\\":false"
-              << ",\\"runtime_environment\\":\\"" << runtime_environment() << "\\""
-              << ",\\"games_per_minute\\":null"
-              << ",\\"games_per_minute_note\\":\\"not_applicable_position_suite\\""
-              << ",\\"quiescence_enabled_for_variant\\":true}\\n";
+        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":2"
+              << ",\"evaluator\":\"" << evaluator_name << "\""
+              << ",\"requested_depth\":" << depth
+              << ",\"node_limit\":" << node_limit
+              << ",\"time_limit_ms\":" << time_limit_ms
+              << ",\"position_count\":" << fixtures.size()
+              << ",\"white_to_move_count\":" << white_to_move
+              << ",\"black_to_move_count\":" << black_to_move
+              << ",\"tactical_white_to_move_count\":" << tactical_white_to_move
+              << ",\"tactical_black_to_move_count\":" << tactical_black_to_move
+              << ",\"quiet_control_white_to_move_count\":" << control_white_to_move
+              << ",\"quiet_control_black_to_move_count\":" << control_black_to_move
+              << ",\"side_to_move_balance_note\":\"unbalanced_tactical_stratum_report_separately\""
+              << ",\"device\":\"CPU\""
+              << ",\"gpu_name\":\"not_used\""
+              << ",\"cuda_available\":false"
+              << ",\"runtime_environment\":\"" << runtime_environment() << "\""
+              << ",\"games_per_minute\":null"
+              << ",\"games_per_minute_note\":\"not_applicable_position_suite\""
+              << ",\"quiescence_enabled_for_variant\":true}\n";
     }
 
     std::size_t changed_moves = 0;
