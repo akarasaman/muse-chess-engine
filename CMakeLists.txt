@@ -17,6 +17,7 @@ add_library(muse_engine
     src/match.cpp
     src/search.cpp
     src/position_corpus.cpp
+    src/f5_position_corpus.cpp
 )
 target_include_directories(muse_engine PUBLIC include)
 
