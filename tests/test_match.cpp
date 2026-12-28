@@ -26,10 +26,16 @@ void check(bool condition, const char* message) {
 int main() {
     using namespace muse;
 
+    const MatchConfig default_config{};
+    check(default_config.quiescence_search &&
+              default_config.quiescence_max_noncheck_plies == 4,
+          "MatchConfig defaults to bounded cap4 quiescence");
+
     const MatchSummary summary = run_paired_match({
         .pairs = 1,
         .node_limit_per_move = 1,
-        .max_plies = 2
+        .max_plies = 2,
+        .quiescence_search = false
     });
 
     check(summary.games.size() == 2, "one legacy pair produces two games");
@@ -131,7 +137,8 @@ int main() {
     MatchConfig audit_config{
         .pairs = 1,
         .node_limit_per_move = 1,
-        .max_plies = 2
+        .max_plies = 2,
+        .quiescence_search = false
     };
     const std::vector<MatchPosition> audit_suite{suite.front()};
     const MatchSummary audit_baseline = run_paired_match(audit_config, audit_suite);
@@ -185,7 +192,8 @@ int main() {
         .node_limit_per_move = 1,
         .max_plies = 2,
         .audit_jsonl_path = audit_path.string(),
-        .history_aware_search = true
+        .history_aware_search = true,
+        .quiescence_search = false
     };
     const MatchSummary history_aware_smoke =
         run_paired_match(history_aware_config, audit_suite);
@@ -206,7 +214,8 @@ int main() {
         .pairs = 1,
         .node_limit_per_move = 1,
         .max_plies = 2,
-        .candidate_audit_jsonl_path = candidate_path.string()
+        .candidate_audit_jsonl_path = candidate_path.string(),
+        .quiescence_search = false
     };
     bool candidate_mode_rejected = false;
     try {
@@ -220,7 +229,8 @@ int main() {
         .pairs = 1,
         .node_limit_per_move = 1,
         .max_plies = 2,
-        .root_candidate_audit_jsonl_path = candidate_path.string()
+        .root_candidate_audit_jsonl_path = candidate_path.string(),
+        .quiescence_search = false
     };
     bool root_trace_mode_rejected = false;
     try {
@@ -246,7 +256,7 @@ int main() {
     std::filesystem::remove(audit_path);
 
     // Paired QS comparison uses the same evaluator on both sides while assigning
-    // full QS to A and bounded cap4 to B; legacy defaults remain unchanged.
+    // full QS to A and bounded cap4 to B; this overrides the normal cap4 default.
     const auto qs_match_path = std::filesystem::temp_directory_path() /
                                "muse_paired_qs_match_test.jsonl";
     std::filesystem::remove(qs_match_path);
