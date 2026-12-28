@@ -196,7 +196,14 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
               << ",\"node_limit\":" << node_limit
               << ",\"time_limit_ms\":" << time_limit_ms
               << ",\"position_count\":" << fixtures.size()
-              << ",\"device\":\"CPU\""
+              << ",\"white_to_move_count\":21"
+              << ",\"black_to_move_count\":11"
+              << ",\"tactical_white_to_move_count\":17"
+              << ",\"tactical_black_to_move_count\":7"
+              << ",\"quiet_control_white_to_move_count\":4"
+              << ",\"quiet_control_black_to_move_count\":4"
+              << ",\"side_to_move_balance_note\":\"unbalanced_tactical_stratum_report_separately\""
+              << ",\"device\":\"CPU\"
               << ",\"gpu_name\":\"not_used\""
               << ",\"cuda_available\":false"
               << ",\"runtime_environment\":\"" << runtime_environment() << "\""
@@ -208,6 +215,12 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     std::size_t changed_moves = 0;
     std::size_t changed_scores = 0;
     std::size_t terminal_positions = 0;
+    std::size_t white_to_move = 0;
+    std::size_t black_to_move = 0;
+    std::size_t tactical_white_to_move = 0;
+    std::size_t tactical_black_to_move = 0;
+    std::size_t control_white_to_move = 0;
+    std::size_t control_black_to_move = 0;
     for (const auto& fixture : fixtures) {
         muse::Position baseline_position{};
         if (!muse::parse_fen(std::string(fixture.fen), baseline_position) ||
@@ -215,6 +228,15 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
             throw std::runtime_error(std::string("Invalid tactical fixture: ") + std::string(fixture.id));
         }
         const muse::Position original = baseline_position;
+        if (original.side_to_move == muse::Color::white) {
+            ++white_to_move;
+            if (fixture.category == "quiet_control") ++control_white_to_move;
+            else ++tactical_white_to_move;
+        } else {
+            ++black_to_move;
+            if (fixture.category == "quiet_control") ++control_black_to_move;
+            else ++tactical_black_to_move;
+        }
         muse::Position qs_position = baseline_position;
 
         muse::SearchLimits baseline_limits;
@@ -302,6 +324,13 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     std::cout << "benchmark=tactical_position_comparison\n"
               << "suite_version=2\n"
               << "positions=" << fixtures.size() << '\n'
+              << "white_to_move_count=" << white_to_move << '\n'
+              << "black_to_move_count=" << black_to_move << '\n'
+              << "tactical_white_to_move_count=" << tactical_white_to_move << '\n'
+              << "tactical_black_to_move_count=" << tactical_black_to_move << '\n'
+              << "quiet_control_white_to_move_count=" << control_white_to_move << '\n'
+              << "quiet_control_black_to_move_count=" << control_black_to_move << '\n'
+              << "side_to_move_balance_note=unbalanced_tactical_stratum_report_separately\n"
               << "evaluator=" << evaluator_name << '\n'
               << "requested_depth=" << depth << '\n'
               << "node_limit=" << node_limit << '\n'
