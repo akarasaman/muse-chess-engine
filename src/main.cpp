@@ -538,7 +538,7 @@ void print_usage(const char* executable) {
               << "Usage:\n"
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
-              << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
+              << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>] [--no-quiescence-search|--full-quiescence-search]\n"
               << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search|--no-quiescence-search|--full-quiescence-search]\n"
               << "  " << executable << " --tactical-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
@@ -625,18 +625,18 @@ bool parse_match_options(int argc, char** argv, int first,
             ++index;
             continue;
         }
-        if (option == "--quiescence-search" && allow_audit) {
+        if (option == "--quiescence-search") {
             config.quiescence_search = true;
             config.quiescence_max_noncheck_plies = 4;
             ++index;
             continue;
         }
-        if (option == "--no-quiescence-search" && allow_audit) {
+        if (option == "--no-quiescence-search") {
             config.quiescence_search = false;
             ++index;
             continue;
         }
-        if (option == "--full-quiescence-search" && allow_audit) {
+        if (option == "--full-quiescence-search") {
             config.quiescence_search = true;
             config.quiescence_max_noncheck_plies = 0;
             ++index;
