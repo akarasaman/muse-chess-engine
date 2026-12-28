@@ -726,8 +726,12 @@ int run_match(const muse::MatchConfig& config,
               << "candidate_audit_enabled=" << (!config.candidate_audit_jsonl_path.empty() ? "true" : "false") << '\n'
               << "evaluator_a=" << (config.paired_qs_comparison ? config.comparison_evaluator : "material") << '\n'
               << "evaluator_b=" << (config.paired_qs_comparison ? config.comparison_evaluator : "material-pawn") << '\n'
-              << "search_mode_a=" << (config.paired_qs_comparison ? "full_qs" : "legacy") << '\n'
-              << "search_mode_b=" << (config.paired_qs_comparison ? "bounded_qs" : "legacy") << '\n';
+              << "search_mode_a=" << (config.paired_qs_comparison ? "full_qs" :
+                  (!config.quiescence_search ? "qs_off" :
+                   (config.quiescence_max_noncheck_plies == 0 ? "full_qs" : "bounded_qs"))) << '\n'
+              << "search_mode_b=" << (config.paired_qs_comparison ? "bounded_qs" :
+                  (!config.quiescence_search ? "qs_off" :
+                   (config.quiescence_max_noncheck_plies == 0 ? "full_qs" : "bounded_qs"))) << '\n';
     if (!config.audit_jsonl_path.empty()) {
         std::cout << "audit_jsonl_path=" << config.audit_jsonl_path << '\n';
     }
