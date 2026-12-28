@@ -172,10 +172,9 @@ bool validate_f5_position_corpus(const std::vector<PositionCorpusEntry>& entries
         f4_positions.insert(identity_f5(p));
     }
     // split x category x side; exact balanced quotas are frozen.
-    constexpr std::array<std::array<std::array<std::size_t,2>,3>,2> expected{{
-        {{{16,16},{48,48},{64,64}}},
-        {{{8,8},{24,24},{32,32}}}
-    }};
+    std::array<std::array<std::array<std::size_t,2>,3>,2> expected{};
+    expected[0][0] = {16,16}; expected[0][1] = {48,48}; expected[0][2] = {64,64};
+    expected[1][0] = {8,8}; expected[1][1] = {24,24}; expected[1][2] = {32,32};
     std::array<std::array<std::array<std::size_t,2>,3>,2> counts{};
     for (const auto& e : entries) {
         if (!ids.insert(e.id).second) return fail("duplicate F5 ID");

@@ -843,7 +843,7 @@ int main(int argc, char** argv) {
     if (command == "--generate-f5-position-corpus") {
         if(argc!=3){print_usage(argv[0]);return 2;}
         try{write_f5_corpus(argv[2]);print_environment();return 0;}
-        catch(const std::exception& e){std::cerr<<"F5 corpus generation failed: "<<e.what()<<'\\n';return 1;}
+        catch(const std::exception& e){std::cerr<<"F5 corpus generation failed: "<<e.what()<<'\n';return 1;}
     }
     if (command == "--qs-match-f5-suite") {
         if(argc<3){print_usage(argv[0]);return 2;}
@@ -858,10 +858,10 @@ int main(int argc, char** argv) {
             const double minutes=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()/60.0;
             const double gpm=minutes>0.0?static_cast<double>(summary.games.size())/minutes:0.0;
             append_audit_metadata(config,gpm);
-            std::cout<<"qs_match_corpus=F5_independent\\n"<<"qs_match_split="<<split<<'\\n'
-                     <<"qs_match_protocol=player_a_full_qs_vs_player_b_bounded_cap4\\n";
+            std::cout<<"qs_match_corpus=F5_independent\n"<<"qs_match_split="<<split<<'\n'
+                     <<"qs_match_protocol=player_a_full_qs_vs_player_b_bounded_cap4\n";
             return run_match(config,summary,"paired_qs_match_f5_suite",positions.size(),gpm);
-        }catch(const std::exception&e){std::cerr<<"F5 paired QS match failed: "<<e.what()<<'\\n';return 1;}
+        }catch(const std::exception&e){std::cerr<<"F5 paired QS match failed: "<<e.what()<<'\n';return 1;}
     }
 
     if (command == "--position-corpus-suite") {
