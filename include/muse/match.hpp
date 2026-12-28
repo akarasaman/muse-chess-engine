@@ -24,8 +24,10 @@ struct MatchConfig {
     std::string root_candidate_audit_jsonl_path;
     // Opt-in Phase 2E-B search mode; default preserves the baseline.
     bool history_aware_search{false};
-    // Opt-in Phase 2F-A quiescence extension; default preserves baseline search.
-    bool quiescence_search{false};
+    // Default search policy adopted after F4/F5 paired-match audits.
+    bool quiescence_search{true};
+    // Maximum consecutive non-check tactical expansions; zero selects Full QS.
+    int quiescence_max_noncheck_plies{4};
     // Opt-in paired comparison: A uses full QS, B uses bounded QS, both with one evaluator.
     bool paired_qs_comparison{false};
     std::string comparison_evaluator{"material"};
