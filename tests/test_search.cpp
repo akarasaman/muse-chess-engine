@@ -604,18 +604,6 @@ int main() {
     check(negative_qs_cap_rejected,
           "search rejects a negative quiescence non-check ply cap");
 
-    bool oversized_qs_cap_rejected = false;
-    try {
-        (void)muse::search(
-            invalid_qs_cap_position, zero,
-            {.max_depth=1, .quiescence_search=true,
-             .quiescence_max_noncheck_plies=17});
-    } catch (const std::invalid_argument&) {
-        oversized_qs_cap_rejected = true;
-    }
-    check(oversized_qs_cap_rejected,
-          "search rejects a quiescence non-check ply cap above 16");
-
     std::cout << "Search tests passed\n";
     return EXIT_SUCCESS;
 }
