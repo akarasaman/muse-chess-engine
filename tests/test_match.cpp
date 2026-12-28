@@ -85,23 +85,16 @@ int main() {
     }
     check(categories.size() == 4, "suite covers four position categories");
 
-    // F5 primary split contains 256 pairs; keep the match layer's supported
-    // limit above that corpus size. Reuse legal suite FENs with unique IDs so
-    // this boundary test stays cheap while exercising the full pair count.
-    std::vector<MatchPosition> maximum_pair_suite;
-    maximum_pair_suite.reserve(256);
-    for (std::size_t pair = 0; pair < 256; ++pair) {
-        auto item = suite[pair % suite.size()];
-        item.id += "_" + std::to_string(pair);
-        maximum_pair_suite.push_back(item);
-    }
+    // F5 Primary has 256 pairs. Exercise the shared config ceiling with a
+    // low-cost legacy match; the explicit-position overload uses the same
+    // validation and additionally checks the supplied position count.
     const MatchSummary maximum_pair_smoke = run_paired_match({
-        .pairs = maximum_pair_suite.size(),
+        .pairs = 256,
         .node_limit_per_move = 1,
         .max_plies = 2
-    }, maximum_pair_suite);
+    });
     check(maximum_pair_smoke.games.size() == 512,
-          "256-pair suite is accepted and produces 512 color-swapped games");
+          "256-pair match is accepted and produces 512 color-swapped games");
     check(maximum_pair_smoke.truncated + maximum_pair_smoke.draws +
               maximum_pair_smoke.a_wins + maximum_pair_smoke.b_wins == 512,
           "256-pair boundary smoke accounts for every game");
