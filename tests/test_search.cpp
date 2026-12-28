@@ -433,7 +433,7 @@ int main() {
         recapture, material, {.max_depth=1, .quiescence_search=false, .forced_root_move=*rook_takes_queen});
     const auto recapture_qs = muse::search(
         recapture, material,
-        {.max_depth=1, .quiescence_search=true, .forced_root_move=*rook_takes_queen});
+        {.max_depth=1, .quiescence_search=true, .quiescence_max_noncheck_plies=0, .forced_root_move=*rook_takes_queen});
     check(recapture_baseline.score == 0 && recapture_qs.score == -500,
           "quiescence sees the immediate rook recapture beyond the nominal horizon");
     check(recapture_qs.quiescence_nodes > 0,
@@ -451,7 +451,7 @@ int main() {
         en_passant, material, {.max_depth=1, .quiescence_search=false, .forced_root_move=*double_push});
     const auto ep_qs = muse::search(
         en_passant, material,
-        {.max_depth=1, .quiescence_search=true, .forced_root_move=*double_push});
+        {.max_depth=1, .quiescence_search=true, .quiescence_max_noncheck_plies=0, .forced_root_move=*double_push});
     check(ep_qs.score < ep_baseline.score,
           "quiescence searches en-passant capture at the horizon");
 
@@ -467,7 +467,7 @@ int main() {
         quiet_promotion, material, {.max_depth=1, .quiescence_search=false, .forced_root_move=*king_step});
     const auto quiet_promo_qs = muse::search(
         quiet_promotion, material,
-        {.max_depth=1, .quiescence_search=true, .forced_root_move=*king_step});
+        {.max_depth=1, .quiescence_search=true, .quiescence_max_noncheck_plies=0, .forced_root_move=*king_step});
     check(quiet_promo_qs.score < quiet_promo_baseline.score,
           "quiescence searches a quiet promotion at the horizon");
 
@@ -486,7 +486,7 @@ int main() {
         {.max_depth=1, .quiescence_search=false, .forced_root_move=*king_step_for_capture_promo});
     const auto capture_promo_qs = muse::search(
         capture_promotion, material,
-        {.max_depth=1, .quiescence_search=true,
+        {.max_depth=1, .quiescence_search=true, .quiescence_max_noncheck_plies=0,
          .forced_root_move=*king_step_for_capture_promo});
     check(capture_promo_qs.score < capture_promo_baseline.score,
           "quiescence searches capture-promotion at the horizon");
@@ -502,7 +502,7 @@ int main() {
     check(queen_check != checking_moves.end(), "queen checking move is legal");
     const auto checked_result = muse::search(
         checked_horizon, reject_checked,
-        {.max_depth=1, .quiescence_search=true, .forced_root_move=*queen_check});
+        {.max_depth=1, .quiescence_search=true, .quiescence_max_noncheck_plies=0, .forced_root_move=*queen_check});
     check(checked_result.completed_depth == 1 && checked_result.quiescence_nodes > 1,
           "in-check quiescence searches at least one legal evasion");
 
@@ -545,7 +545,7 @@ int main() {
     check(muse::parse_fen("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", horizon_mate_qs),
           "quiescence mate-in-one FEN parses");
     const auto mate_qs = muse::search(
-        horizon_mate_qs, zero, {.max_depth=1, .quiescence_search=true});
+        horizon_mate_qs, zero, {.max_depth=1, .quiescence_search=true, .quiescence_max_noncheck_plies=0});
     check(mate_qs.score == muse::mate_score - 1,
           "quiescence preserves mate-distance scoring at the horizon");
 
@@ -560,7 +560,7 @@ int main() {
     check(qs_limited_capture != qs_limited_moves.end(), "QS node-limit capture exists");
     const auto qs_limited = muse::search(
         qs_limited_position, material,
-        {.max_depth=1, .node_limit=2, .quiescence_search=true,
+        {.max_depth=1, .node_limit=2, .quiescence_search=true, .quiescence_max_noncheck_plies=0,
          .forced_root_move=*qs_limited_capture});
     check(qs_limited.stop_reason == muse::SearchStopReason::node_limit &&
               qs_limited.nodes <= 2,
@@ -579,7 +579,7 @@ int main() {
     check(stalemating_move != stalemate_moves.end(), "stalemating queen move is legal");
     const auto stalemate_qs = muse::search(
         horizon_stalemate, zero,
-        {.max_depth=1, .quiescence_search=true, .forced_root_move=*stalemating_move});
+        {.max_depth=1, .quiescence_search=true, .quiescence_max_noncheck_plies=0, .forced_root_move=*stalemating_move});
     check(stalemate_qs.score == 0,
           "quiescence detects stalemate before stand-pat evaluation");
 
@@ -590,7 +590,7 @@ int main() {
     bool qs_exception_observed = false;
     try {
         (void)muse::search(qs_throwing_position, qs_throwing_evaluator,
-                           {.max_depth=1, .quiescence_search=true});
+                           {.max_depth=1, .quiescence_search=true, .quiescence_max_noncheck_plies=0});
     } catch (const std::out_of_range&) {
         qs_exception_observed = true;
     }
@@ -611,7 +611,7 @@ int main() {
     const auto qs_timed = muse::search(
         qs_timed_position, zero,
         {.max_depth=1, .time_limit=std::chrono::milliseconds{1},
-         .clock_now=qs_clock, .quiescence_search=true});
+         .clock_now=qs_clock, .quiescence_search=true, .quiescence_max_noncheck_plies=0});
     check(qs_timed.stop_reason == muse::SearchStopReason::time_limit,
           "quiescence observes the existing search deadline");
     check(qs_timed_position == qs_timed_original,
