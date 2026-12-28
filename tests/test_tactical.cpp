@@ -407,10 +407,12 @@ int main() {
         muse::Position qs_position = baseline_position;
 
         muse::SearchLimits baseline_limits;
+        baseline_limits.quiescence_search = false;
         baseline_limits.max_depth = 2;
         baseline_limits.node_limit = 5'000;
         muse::SearchLimits qs_limits = baseline_limits;
         qs_limits.quiescence_search = true;
+        qs_limits.quiescence_max_noncheck_plies = 0;
 
         const auto baseline = muse::search(baseline_position, evaluator, baseline_limits);
         const auto quiescence = muse::search(qs_position, evaluator, qs_limits);
