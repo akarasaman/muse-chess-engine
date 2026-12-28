@@ -171,8 +171,9 @@ MatchGameResult play_game(std::size_t pair_number,
              .node_limit = config.node_limit_per_move,
              .history_aware_repetition = config.history_aware_search,
              .quiescence_search = config.quiescence_search || config.paired_qs_comparison,
-             .quiescence_max_noncheck_plies =
-                 config.paired_qs_comparison && !a_to_move ? config.bounded_qs_cap : 0,
+             .quiescence_max_noncheck_plies = config.paired_qs_comparison
+                 ? (!a_to_move ? config.bounded_qs_cap : 0)
+                 : config.quiescence_max_noncheck_plies,
              .repetition_history = config.history_aware_search
                  ? history.positions() : std::vector<Position>{},
              .root_candidate_diagnostics = root_candidate_audit ? &root_diagnostics : nullptr});
