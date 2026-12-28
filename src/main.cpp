@@ -1053,7 +1053,7 @@ int main(int argc, char** argv) {
     }
 
     if (command == "--match") {
-        if (argc < 3 || argc > 7) {
+        if (argc < 3 || argc > 10) {
             print_usage(argv[0]);
             return 2;
         }
