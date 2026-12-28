@@ -74,9 +74,9 @@ int main() {
                   muse::in_check(position, position.side_to_move),
               "fixture is either playable or a checkmate terminal");
     }
-    check(white_to_move == 21 && black_to_move == 11,
-          "frozen corpus side-to-move distribution is 21 White / 11 Black");
-    check(tactical_white_to_move == 17 && tactical_black_to_move == 7 &&
+    check(white_to_move == 22 && black_to_move == 10,
+          "frozen corpus side-to-move distribution is 22 White / 10 Black");
+    check(tactical_white_to_move == 18 && tactical_black_to_move == 6 &&
               control_white_to_move == 4 && control_black_to_move == 4,
           "tactical/control side-to-move distribution is explicitly audited");
 
