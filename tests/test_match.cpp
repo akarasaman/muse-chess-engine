@@ -93,7 +93,7 @@ int main() {
     for (std::size_t pair = 0; pair < 256; ++pair) {
         auto item = suite[pair % suite.size()];
         item.id += "_" + std::to_string(pair);
-        maximum_pair_suite.push_back(std::move(item));
+        maximum_pair_suite.push_back(item);
     }
     const MatchSummary maximum_pair_smoke = run_paired_match({
         .pairs = maximum_pair_suite.size(),
