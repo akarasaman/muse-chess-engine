@@ -28,12 +28,16 @@ MIT License. See [LICENSE](LICENSE).
 
 ## Experimental search options
 
-Quiescence Search is opt-in and disabled by default. The diverse paired suite can be run with
-`--match-suite --quiescence-search`. The option keeps the configured per-move node cap shared
+Quiescence Search is enabled by default with a four-ply cap on consecutive non-check tactical
+expansions. This bounded policy was adopted after independent F4/F5 paired-match audits; it
+improves completed depth under a fixed node budget in those corpora, but is not proof of universal
+playing-strength gain or tactical equivalence to Full QS. Use `--no-quiescence-search` to disable
+QS, or `--full-quiescence-search` for uncapped Full QS. The legacy `--quiescence-search` flag remains
+accepted and selects the default cap4 policy. The configured per-move node cap is shared
 between ordinary search and quiescence nodes. Match summaries and audit ply records report
 `quiescence_nodes` separately; nominal completed depth is not increased by the extension.
 
 The initial quiescence implementation searches captures (including en passant), all promotions,
 and every legal evasion when the side to move is in check. It does not add quiet checks, SEE,
-delta pruning, or a separate node budget. Its playing-strength effect must be established by
-controlled comparison before considering a default change.
+delta pruning, or a separate node budget. Full QS and QS-off remain available as explicit audit controls. The tactical comparison harness
+keeps its QS-off baseline explicit so a change to the normal default cannot contaminate comparisons.
