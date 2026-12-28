@@ -590,7 +590,7 @@ int main() {
     check(qs_timed_position == qs_timed_original,
           "quiescence deadline interruption restores the exact root position");
 
-    // The public QS cap accepts only the documented range: zero means Full QS.
+    // The public QS cap must be non-negative; zero means Full QS.
     auto invalid_qs_cap_position = muse::starting_position();
     bool negative_qs_cap_rejected = false;
     try {
