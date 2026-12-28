@@ -51,10 +51,10 @@ struct SearchLimits {
     // When enabled, history must contain the root position as its final element.
     bool history_aware_repetition{false};
     // Experimental: extend nominal depth-zero nodes with capture/promotion quiescence.
-    bool quiescence_search{false};
+    bool quiescence_search{true};
     // Experimental QS cap: maximum consecutive tactical plies expanded from non-check nodes.
     // Zero preserves full QS. Check nodes always search every legal evasion and do not consume this cap.
-    int quiescence_max_noncheck_plies{0};
+    int quiescence_max_noncheck_plies{4};
     std::vector<Position> repetition_history{};
     // Diagnostic-only: restrict root search to this legal move; recursive search is unchanged.
     std::optional<Move> forced_root_move{};
