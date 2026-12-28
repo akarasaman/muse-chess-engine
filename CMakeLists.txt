@@ -121,3 +121,14 @@ add_test(NAME muse-qs-match-suite-cli-smoke
             --audit-jsonl ${CMAKE_CURRENT_BINARY_DIR}/qs-match-suite-smoke.jsonl)
 set_tests_properties(muse-qs-match-suite-cli-smoke PROPERTIES
     DEPENDS muse-position-corpus-generator-cli-smoke)
+
+add_executable(muse-f5-position-corpus-tests tests/test_f5_position_corpus.cpp)
+target_link_libraries(muse-f5-position-corpus-tests PRIVATE muse_engine)
+add_test(NAME muse-f5-position-corpus-tests COMMAND muse-f5-position-corpus-tests)
+add_test(NAME muse-f5-position-corpus-generator-cli-smoke
+    COMMAND muse-engine --generate-f5-position-corpus ${CMAKE_CURRENT_BINARY_DIR}/f5-position-corpus-smoke.tsv)
+add_test(NAME muse-f5-qs-match-cli-smoke
+    COMMAND muse-engine --qs-match-f5-suite ${CMAKE_CURRENT_BINARY_DIR}/f5-position-corpus-smoke.tsv
+            --split heldout --evaluator material --nodes-per-move 1 --max-plies 2
+            --audit-jsonl ${CMAKE_CURRENT_BINARY_DIR}/f5-qs-match-smoke.jsonl)
+set_tests_properties(muse-f5-qs-match-cli-smoke PROPERTIES DEPENDS muse-f5-position-corpus-generator-cli-smoke)
