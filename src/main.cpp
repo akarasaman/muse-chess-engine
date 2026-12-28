@@ -537,7 +537,7 @@ void print_usage(const char* executable) {
     std::cout << "MUSE CHESS ENGINE\n"
               << "Usage:\n"
               << "  " << executable << " --perft <depth>\n"
-              << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
+              << "  " << executable << " --search <depth> [--evaluator material|material-pawn] [--no-quiescence-search|--full-quiescence-search]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>] [--no-quiescence-search|--full-quiescence-search]\n"
               << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search|--no-quiescence-search|--full-quiescence-search]\n"
               << "  " << executable << " --tactical-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
@@ -795,7 +795,7 @@ int main(int argc, char** argv) {
     }
 
     if (command == "--search") {
-        if (argc != 3 && argc != 5) {
+        if (argc < 3 || argc > 7) {
             print_usage(argv[0]);
             return 2;
         }
@@ -805,14 +805,30 @@ int main(int argc, char** argv) {
             return 2;
         }
         std::string_view evaluator_name = "material";
-        if (argc == 5) {
-            if (std::string_view(argv[3]) != "--evaluator") {
+        bool quiescence_enabled = true;
+        int quiescence_cap = 4;
+        for (int index = 3; index < argc;) {
+            const std::string_view option(argv[index]);
+            if (option == "--no-quiescence-search") {
+                quiescence_enabled = false;
+                ++index;
+            } else if (option == "--quiescence-search") {
+                quiescence_enabled = true;
+                quiescence_cap = 4;
+                ++index;
+            } else if (option == "--full-quiescence-search") {
+                quiescence_enabled = true;
+                quiescence_cap = 0;
+                ++index;
+            } else if (option == "--evaluator" && index + 1 < argc) {
+                evaluator_name = argv[index + 1];
+                if (evaluator_name != "material" && evaluator_name != "material-pawn") {
+                    std::cerr << "Evaluator must be 'material' or 'material-pawn'.\n";
+                    return 2;
+                }
+                index += 2;
+            } else {
                 print_usage(argv[0]);
-                return 2;
-            }
-            evaluator_name = argv[4];
-            if (evaluator_name != "material" && evaluator_name != "material-pawn") {
-                std::cerr << "Evaluator must be 'material' or 'material-pawn'.\n";
                 return 2;
             }
         }
@@ -823,7 +839,9 @@ int main(int argc, char** argv) {
             evaluator_name == "material-pawn"
                 ? static_cast<const muse::Evaluator&>(material_pawn_evaluator)
                 : static_cast<const muse::Evaluator&>(material_evaluator);
-        const auto result = muse::search(position, evaluator, {.max_depth = depth});
+        const auto result = muse::search(position, evaluator,
+            {.max_depth = depth, .quiescence_search = quiescence_enabled,
+             .quiescence_max_noncheck_plies = quiescence_cap});
         const double seconds = std::chrono::duration<double>(result.elapsed).count();
         const double elapsed_ms = static_cast<double>(result.elapsed.count()) / 1'000'000.0;
         const double nps = seconds > 0.0 ? static_cast<double>(result.nodes) / seconds : 0.0;
@@ -836,8 +854,8 @@ int main(int argc, char** argv) {
                   << "elapsed_ns=" << result.elapsed.count() << '\n'
                   << "nodes_per_second=" << nps << '\n'
                   << "stop_reason=" << muse::to_string(result.stop_reason) << '\n'
-                  << "quiescence_search=true" << '\n'
-                  << "quiescence_max_noncheck_plies=4" << '\n'
+                  << "quiescence_search=" << (quiescence_enabled ? "true" : "false") << '\n'
+                  << "quiescence_max_noncheck_plies=" << (quiescence_enabled ? quiescence_cap : 0) << '\n'
                   << "quiescence_nodes=" << result.quiescence_nodes << '\n'
                   << "root_score=" << result.score << '\n'
                   << "best_move=" << (result.best_move ? move_name(*result.best_move) : "none") << '\n';
