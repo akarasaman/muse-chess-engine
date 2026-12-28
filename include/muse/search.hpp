@@ -54,6 +54,9 @@ struct SearchLimits {
     // Diagnostic-only: restrict root search to this legal move; recursive search is unchanged.
     std::optional<Move> forced_root_move{};
     std::vector<RootCandidateDiagnostic>* root_candidate_diagnostics{nullptr};
+    // Experimental: prefer a non-repeating move only after an independent full-window
+    // search proves it scores at least as well as a selected third-occurrence move.
+    bool prefer_non_repetition_on_tie{false};
 };
 
 struct SearchResult {
@@ -64,6 +67,11 @@ struct SearchResult {
     std::chrono::nanoseconds elapsed{0};
     SearchStopReason stop_reason{SearchStopReason::completed};
     bool terminal{false};
+    std::optional<Move> tie_break_original_move;
+    bool tie_break_attempted{false};
+    bool tie_break_completed{false};
+    std::size_t tie_break_candidates_researched{0};
+    std::uint64_t tie_break_nodes{0};
 };
 
 [[nodiscard]] SearchResult search(Position& position,

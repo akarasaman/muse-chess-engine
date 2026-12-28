@@ -215,6 +215,20 @@ int main() {
     }
     check(root_trace_mode_rejected,
           "root candidate audit cannot run without history-aware search");
+    MatchConfig tie_break_config{
+        .pairs = 1,
+        .node_limit_per_move = 1,
+        .max_plies = 2,
+        .prefer_non_repetition_on_tie = true
+    };
+    bool tie_break_mode_rejected = false;
+    try {
+        (void)run_paired_match(tie_break_config, audit_suite);
+    } catch (const std::invalid_argument&) {
+        tie_break_mode_rejected = true;
+    }
+    check(tie_break_mode_rejected,
+          "non-repetition tie-break cannot run without history-aware search");
     candidate_config.history_aware_search = true;
     const MatchSummary candidate_enabled = run_paired_match(candidate_config, audit_suite);
     check(candidate_enabled.games.size() == audit_baseline.games.size(),
