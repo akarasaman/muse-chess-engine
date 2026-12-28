@@ -140,6 +140,7 @@ void append_audit_metadata(const muse::MatchConfig& config,
                << ",\"cuda_available\":false"
                << ",\"runtime_environment\":\"" << runtime_environment() << "\""
                << ",\"quiescence_search\":" << (config.quiescence_search || config.paired_qs_comparison ? "true" : "false")
+               << ",\"quiescence_max_noncheck_plies\":" << (config.paired_qs_comparison ? config.bounded_qs_cap : config.quiescence_max_noncheck_plies)
                << ",\"paired_qs_comparison\":" << (config.paired_qs_comparison ? "true" : "false")
                << ",\"comparison_evaluator\":\"" << (config.paired_qs_comparison ? config.comparison_evaluator : "legacy") << "\""
                << ",\"bounded_qs_cap\":" << (config.paired_qs_comparison ? config.bounded_qs_cap : 0)
@@ -383,12 +384,14 @@ void run_tactical_suite(const FixtureArray& fixtures, std::string_view suite_nam
         muse::Position bounded_position = original;
 
         muse::SearchLimits baseline_limits;
+        baseline_limits.quiescence_search = false;
         baseline_limits.max_depth = depth;
         baseline_limits.node_limit = node_limit;
         baseline_limits.time_limit = std::chrono::milliseconds{
             static_cast<std::chrono::milliseconds::rep>(time_limit_ms)};
         muse::SearchLimits full_limits = baseline_limits;
         full_limits.quiescence_search = true;
+        full_limits.quiescence_max_noncheck_plies = 0;
         muse::SearchLimits bounded_limits = full_limits;
         bounded_limits.quiescence_max_noncheck_plies = bounded_noncheck_plies;
 
@@ -536,7 +539,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search]\n"
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search|--no-quiescence-search|--full-quiescence-search]\n"
               << "  " << executable << " --tactical-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --heldout-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
@@ -624,6 +627,18 @@ bool parse_match_options(int argc, char** argv, int first,
         }
         if (option == "--quiescence-search" && allow_audit) {
             config.quiescence_search = true;
+            config.quiescence_max_noncheck_plies = 4;
+            ++index;
+            continue;
+        }
+        if (option == "--no-quiescence-search" && allow_audit) {
+            config.quiescence_search = false;
+            ++index;
+            continue;
+        }
+        if (option == "--full-quiescence-search" && allow_audit) {
+            config.quiescence_search = true;
+            config.quiescence_max_noncheck_plies = 0;
             ++index;
             continue;
         }
@@ -705,6 +720,7 @@ int run_match(const muse::MatchConfig& config,
               << "max_plies=" << config.max_plies << '\n'
               << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
               << "quiescence_search=" << (config.quiescence_search || config.paired_qs_comparison ? "true" : "false") << '\n'
+              << "quiescence_max_noncheck_plies=" << (config.paired_qs_comparison ? config.bounded_qs_cap : config.quiescence_max_noncheck_plies) << '\n'
               << "paired_qs_comparison=" << (config.paired_qs_comparison ? "true" : "false") << '\n'
               << "bounded_qs_cap=" << (config.paired_qs_comparison ? config.bounded_qs_cap : 0) << '\n'
               << "candidate_audit_enabled=" << (!config.candidate_audit_jsonl_path.empty() ? "true" : "false") << '\n'
@@ -816,6 +832,9 @@ int main(int argc, char** argv) {
                   << "elapsed_ns=" << result.elapsed.count() << '\n'
                   << "nodes_per_second=" << nps << '\n'
                   << "stop_reason=" << muse::to_string(result.stop_reason) << '\n'
+                  << "quiescence_search=true" << '\n'
+                  << "quiescence_max_noncheck_plies=4" << '\n'
+                  << "quiescence_nodes=" << result.quiescence_nodes << '\n'
                   << "root_score=" << result.score << '\n'
                   << "best_move=" << (result.best_move ? move_name(*result.best_move) : "none") << '\n';
         print_environment();
