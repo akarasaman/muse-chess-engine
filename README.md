@@ -31,9 +31,10 @@ MIT License. See [LICENSE](LICENSE).
 Quiescence Search is enabled by default with a four-ply cap on consecutive non-check tactical
 expansions. This bounded policy was adopted after independent F4/F5 paired-match audits; it
 improves completed depth under a fixed node budget in those corpora, but is not proof of universal
-playing-strength gain or tactical equivalence to Full QS. Use `--no-quiescence-search` to disable
-QS, or `--full-quiescence-search` for uncapped Full QS. The legacy `--quiescence-search` flag remains
-accepted and selects the default cap4 policy. The configured per-move node cap is shared
+playing-strength gain or tactical equivalence to Full QS. For `--match` and `--match-suite`, use `--no-quiescence-search` to disable QS, or
+`--full-quiescence-search` for uncapped Full QS. The legacy `--quiescence-search` flag remains
+accepted and selects the default cap4 policy. The same modes are available through the `SearchLimits`
+API. The configured per-move node cap is shared
 between ordinary search and quiescence nodes. Match summaries and audit ply records report
 `quiescence_nodes` separately; nominal completed depth is not increased by the extension.
 
