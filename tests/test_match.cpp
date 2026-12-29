@@ -230,6 +230,46 @@ int main() {
     std::filesystem::remove(candidate_path);
     std::filesystem::remove(audit_path);
 
+    // Paired QS comparison uses the same evaluator on both sides while assigning
+    // full QS to A and bounded cap4 to B; legacy defaults remain unchanged.
+    const auto qs_match_path = std::filesystem::temp_directory_path() /
+                               "muse_paired_qs_match_test.jsonl";
+    std::filesystem::remove(qs_match_path);
+    MatchConfig qs_match_config{
+        .pairs = 1,
+        .node_limit_per_move = 256,
+        .max_plies = 2,
+        .audit_jsonl_path = qs_match_path.string(),
+        .paired_qs_comparison = true,
+        .comparison_evaluator = "material",
+        .bounded_qs_cap = 4
+    };
+    const MatchSummary qs_match = run_paired_match(qs_match_config, audit_suite);
+    check(qs_match.games.size() == 2,
+          "paired QS comparison preserves two color-swapped games");
+    check(qs_match.games[0].a_color == Color::white &&
+              qs_match.games[1].a_color == Color::black,
+          "paired QS comparison reverses colors");
+    for (const auto& game : qs_match.games) {
+        check(game.evaluator_stats[0].searches == 1 &&
+                  game.evaluator_stats[1].searches == 1,
+              "both QS modes receive one move in the two-ply smoke match");
+        check(game.evaluator_stats[0].nodes > 0 &&
+                  game.evaluator_stats[1].nodes > 0,
+              "both QS modes perform bounded searches");
+    }
+    std::ifstream qs_match_input(qs_match_path);
+    const std::string qs_match_text(
+        (std::istreambuf_iterator<char>(qs_match_input)),
+        std::istreambuf_iterator<char>());
+    check(qs_match_text.find("\"quiescence_mode\":\"full\"") != std::string::npos &&
+              qs_match_text.find("\"quiescence_mode\":\"bounded_cap\"") != std::string::npos,
+          "paired QS JSONL distinguishes full and bounded search modes");
+    check(qs_match_text.find("\"a_cap_hits\"") != std::string::npos &&
+              qs_match_text.find("\"b_cap_hits\"") != std::string::npos,
+          "paired QS game-end records include per-player cap-hit totals");
+    std::filesystem::remove(qs_match_path);
+
     bool rejected = false;
     try {
         (void)run_paired_match({.pairs = 0});

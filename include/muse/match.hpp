@@ -26,6 +26,10 @@ struct MatchConfig {
     bool history_aware_search{false};
     // Opt-in Phase 2F-A quiescence extension; default preserves baseline search.
     bool quiescence_search{false};
+    // Opt-in paired comparison: A uses full QS, B uses bounded QS, both with one evaluator.
+    bool paired_qs_comparison{false};
+    std::string comparison_evaluator{"material"};
+    int bounded_qs_cap{4};
 };
 
 struct MatchPosition {
@@ -37,6 +41,7 @@ struct MatchPosition {
 struct EvaluatorMatchStats {
     std::uint64_t nodes{0};
     std::uint64_t quiescence_nodes{0};
+    std::uint64_t quiescence_cap_hits{0};
     std::uint64_t searches{0};
     std::uint64_t completed_depth_total{0};
     std::chrono::nanoseconds elapsed{0};
