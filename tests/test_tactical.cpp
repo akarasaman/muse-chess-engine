@@ -2,6 +2,7 @@
 #include "muse/rules.hpp"
 #include "muse/tactical_fixtures.hpp"
 #include "muse/long_exchange_fixtures.hpp"
+#include "muse/heldout_exchange_fixtures.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -328,6 +329,75 @@ int main() {
                   "short-exchange control has two capture plies");
         }
     }
+
+
+    // Independent held-out corpus: validate the pre-registered capture lines
+    // without consulting any bounded-QS outcomes.
+    std::size_t heldout_white = 0;
+    std::size_t heldout_black = 0;
+    for (std::size_t i = 0; i < muse::heldout_exchange_fixtures.size(); ++i) {
+        const auto& fixture = muse::heldout_exchange_fixtures[i];
+        for (std::size_t j = i + 1; j < muse::heldout_exchange_fixtures.size(); ++j) {
+            check(fixture.id != muse::heldout_exchange_fixtures[j].id,
+                  "held-out fixture IDs are unique");
+            check(fen_position_key(fixture.fen) !=
+                      fen_position_key(muse::heldout_exchange_fixtures[j].fen),
+                  "held-out fixture roots are unique");
+        }
+        muse::Position position{};
+        check(muse::parse_fen(std::string(fixture.fen), position),
+              "held-out fixture FEN parses");
+        check(muse::is_position_legal(position),
+              "held-out fixture root is legal");
+        if (position.side_to_move == muse::Color::white) ++heldout_white;
+        else ++heldout_black;
+
+        std::istringstream line{std::string(fixture.exchange_line)};
+        std::string uci;
+        std::size_t captures = 0;
+        while (line >> uci) {
+            check(uci.size() == 4, "held-out move has coordinate notation");
+            const auto square = [](char file, char rank) -> muse::Square {
+                return static_cast<muse::Square>((rank - '1') * 8 + (file - 'a'));
+            };
+            const muse::Square from = square(uci[0], uci[1]);
+            const muse::Square to = square(uci[2], uci[3]);
+            check(from < 64 && to < 64, "held-out move squares are in range");
+            check(!muse::in_check(position, position.side_to_move),
+                  "held-out exchange ply begins outside check");
+            if (muse::piece_at(position, to) == muse::Piece::none) {
+                std::cerr << "Held-out fixture " << fixture.id
+                          << " expected capture at " << uci
+                          << " but target square is empty\\n";
+                check(false, "held-out exchange move is a capture");
+            }
+            const auto legal = muse::generate_legal_moves(position);
+            const auto found = std::find_if(legal.begin(), legal.end(),
+                [&](const muse::Move& move) {
+                    return move.from == from && move.to == to &&
+                           !move.is_promotion && !move.is_en_passant;
+                });
+            check(found != legal.end(), "held-out exchange move is legal");
+            muse::UndoState undo;
+            check(muse::make_move(position, *found, undo),
+                  "held-out exchange move applies");
+            check(muse::is_position_legal(position),
+                  "held-out position remains legal after capture");
+            ++captures;
+        }
+        if (fixture.category.starts_with("heldout_exchange_")) {
+            const auto expected = static_cast<std::size_t>(
+                fixture.category.back() - '0');
+            check(captures == expected && expected >= 3 && expected <= 6,
+                  "held-out fixture has its registered 3-6 capture length");
+        } else {
+            check(fixture.category == "heldout_control" && captures == 2,
+                  "held-out short control has exactly two captures");
+        }
+    }
+    check(muse::heldout_exchange_fixtures.size() == 10 &&
+              heldout_white > 0 && heldout_black > 0,
+          "held-out corpus has ten unique roots and both sides to move");
 
     for (const auto& fixture : fixtures) {
         const char* fen = fixture.fen.data();
