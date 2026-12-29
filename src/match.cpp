@@ -13,13 +13,15 @@
 namespace muse {
 namespace {
 
+constexpr std::size_t kMaxMatchPairs = 512;
+
 struct PreparedPosition {
     MatchPosition metadata;
     Position position;
 };
 
 void validate_config(const MatchConfig& config) {
-    if (config.pairs == 0 || config.pairs > 200 ||
+    if (config.pairs == 0 || config.pairs > kMaxMatchPairs ||
         config.node_limit_per_move == 0 ||
         config.node_limit_per_move > 10'000'000 ||
         config.max_plies == 0 || config.max_plies > 1000 ||
@@ -531,10 +533,10 @@ MatchSummary run_paired_match(const MatchConfig& config) {
 MatchSummary run_paired_match(
     const MatchConfig& config, const std::vector<MatchPosition>& positions) {
     validate_config(config);
-    if (positions.empty() || positions.size() > 200 ||
+    if (positions.empty() || positions.size() > kMaxMatchPairs ||
         config.pairs != positions.size()) {
         throw std::invalid_argument(
-            "Diverse match config pairs must equal the non-empty position count (maximum 200)");
+            "Diverse match config pairs must equal the non-empty position count (maximum 512)");
     }
 
     std::unordered_set<std::string> ids;
