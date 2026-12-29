@@ -138,9 +138,17 @@ void append_audit_metadata(const muse::MatchConfig& config,
                << ",\"gpu_name\":\"not_used\""
                << ",\"cuda_available\":false"
                << ",\"runtime_environment\":\"" << runtime_environment() << "\""
-               << ",\"quiescence_search\":" << (config.quiescence_search ? "true" : "false")
-               << ",\"search_mode\":\"" 
+               << ",\"quiescence_search\":" << (config.quiescence_search || config.paired_qs_comparison ? "true" : "false")
+               << ",\"paired_qs_comparison\":" << (config.paired_qs_comparison ? "true" : "false")
+               << ",\"comparison_evaluator\":\"" << (config.paired_qs_comparison ? config.comparison_evaluator : "legacy") << "\""
+               << ",\"bounded_qs_cap\":" << (config.paired_qs_comparison ? config.bounded_qs_cap : 0)
+               << ",\"node_limit_per_move\":" << config.node_limit_per_move
+               << ",\"max_plies\":" << config.max_plies
+               << ",\"pairs\":" << config.pairs
+               << ",\"search_depth_limit\":" << (muse::max_search_ply - 1)
+               << ",\"search_mode\":\""
                << (config.history_aware_search ? "history_aware" : "baseline") << "\""
+               << ",\"games_per_minute\":" << games_per_minute
                << ",\"games_per_minute_including_diagnostics\":" << games_per_minute
                << "}\n";
         output.flush();
@@ -498,7 +506,8 @@ void print_usage(const char* executable) {
               << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --heldout-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --generate-position-corpus <output.tsv>\n"
-              << "  " << executable << " --position-corpus-suite <corpus.tsv> [--split all|primary|heldout] [--depth <depth>] [--nodes <nodes>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
+              << "  " << executable << " --position-corpus-suite <corpus.tsv> [--split all|primary|heldout] [--depth <depth>] [--nodes <nodes>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
+              << "  " << executable << " --qs-match-suite <corpus.tsv> [--split primary|heldout] --evaluator material|material-pawn --nodes-per-move <nodes> --max-plies <plies> --audit-jsonl <path>\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -513,6 +522,58 @@ bool parse_positive_u64(const char* text, std::uint64_t& value) {
     const auto parsed = std::from_chars(input.data(), input.data() + input.size(), value);
     return parsed.ec == std::errc{} && parsed.ptr == input.data() + input.size() &&
            value > 0;
+}
+
+bool parse_qs_match_options(int argc, char** argv, int first,
+                             muse::MatchConfig& config,
+                             std::string& split_filter) {
+    bool evaluator_seen = false;
+    bool audit_seen = false;
+    for (int index = first; index < argc;) {
+        const std::string_view option(argv[index]);
+        if (index + 1 >= argc) {
+            std::cerr << "Missing value for paired-QS match option.\n";
+            return false;
+        }
+        const std::string_view value(argv[index + 1]);
+        if (option == "--split") {
+            if (value != "primary" && value != "heldout") {
+                std::cerr << "Split must be primary or heldout.\n";
+                return false;
+            }
+            split_filter = value;
+        } else if (option == "--evaluator") {
+            if (value != "material" && value != "material-pawn") {
+                std::cerr << "Evaluator must be material or material-pawn.\n";
+                return false;
+            }
+            config.comparison_evaluator = value;
+            evaluator_seen = true;
+        } else if (option == "--audit-jsonl") {
+            config.audit_jsonl_path = value;
+            audit_seen = true;
+        } else {
+            std::uint64_t parsed = 0;
+            if (!parse_positive_u64(argv[index + 1], parsed)) {
+                std::cerr << "Match option values must be positive integers.\n";
+                return false;
+            }
+            if (option == "--nodes-per-move" && parsed <= 10'000'000) {
+                config.node_limit_per_move = parsed;
+            } else if (option == "--max-plies" && parsed <= 1000) {
+                config.max_plies = static_cast<std::size_t>(parsed);
+            } else {
+                std::cerr << "Unknown or out-of-range paired-QS option: " << option << '\n';
+                return false;
+            }
+        }
+        index += 2;
+    }
+    if (!evaluator_seen || !audit_seen || config.audit_jsonl_path.empty()) {
+        std::cerr << "Paired-QS match requires --evaluator and --audit-jsonl.\n";
+        return false;
+    }
+    return true;
 }
 
 bool parse_match_options(int argc, char** argv, int first,
@@ -587,6 +648,7 @@ void print_match_stats(const char* prefix, const muse::EvaluatorMatchStats& stat
         : 0.0;
     std::cout << prefix << "_nodes=" << stats.nodes << '\n'
               << prefix << "_quiescence_nodes=" << stats.quiescence_nodes << '\n'
+              << prefix << "_quiescence_cap_hits=" << stats.quiescence_cap_hits << '\n'
               << prefix << "_elapsed_ns=" << stats.elapsed.count() << '\n'
               << prefix << "_nps=" << nps << '\n'
               << prefix << "_searches=" << stats.searches << '\n'
@@ -605,10 +667,14 @@ int run_match(const muse::MatchConfig& config,
               << "nodes_per_move=" << config.node_limit_per_move << '\n'
               << "max_plies=" << config.max_plies << '\n'
               << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
-              << "quiescence_search=" << (config.quiescence_search ? "true" : "false") << '\n'
+              << "quiescence_search=" << (config.quiescence_search || config.paired_qs_comparison ? "true" : "false") << '\n'
+              << "paired_qs_comparison=" << (config.paired_qs_comparison ? "true" : "false") << '\n'
+              << "bounded_qs_cap=" << (config.paired_qs_comparison ? config.bounded_qs_cap : 0) << '\n'
               << "candidate_audit_enabled=" << (!config.candidate_audit_jsonl_path.empty() ? "true" : "false") << '\n'
-              << "evaluator_a=material\n"
-              << "evaluator_b=material-pawn\n";
+              << "evaluator_a=" << (config.paired_qs_comparison ? config.comparison_evaluator : "material") << '\n'
+              << "evaluator_b=" << (config.paired_qs_comparison ? config.comparison_evaluator : "material-pawn") << '\n'
+              << "search_mode_a=" << (config.paired_qs_comparison ? "full_qs" : "legacy") << '\n'
+              << "search_mode_b=" << (config.paired_qs_comparison ? "bounded_qs" : "legacy") << '\n';
     if (!config.audit_jsonl_path.empty()) {
         std::cout << "audit_jsonl_path=" << config.audit_jsonl_path << '\n';
     }
@@ -782,6 +848,42 @@ int main(int argc, char** argv) {
             return 0;
         } catch (const std::exception& error) {
             std::cerr << "F4 position suite failed: " << error.what() << '\n';
+            return 1;
+        }
+    }
+
+    if (command == "--qs-match-suite") {
+        if (argc < 3) {
+            print_usage(argv[0]);
+            return 2;
+        }
+        std::string split_filter = "primary";
+        muse::MatchConfig config;
+        config.paired_qs_comparison = true;
+        if (!parse_qs_match_options(argc, argv, 3, config, split_filter)) return 2;
+        try {
+            auto fixtures = load_f4_corpus(argv[2]);
+            std::vector<muse::MatchPosition> positions;
+            for (const auto& fixture : fixtures) {
+                if (fixture.split == split_filter) {
+                    positions.push_back({fixture.id, fixture.category, fixture.fen});
+                }
+            }
+            if (positions.empty()) throw std::runtime_error("Selected F4 split is empty");
+            config.pairs = positions.size();
+            const auto match_start = std::chrono::steady_clock::now();
+            const auto summary = muse::run_paired_match(config, positions);
+            const double elapsed_minutes =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - match_start).count() / 60.0;
+            const double games_per_minute = elapsed_minutes > 0.0
+                ? static_cast<double>(summary.games.size()) / elapsed_minutes : 0.0;
+            append_audit_metadata(config, games_per_minute);
+            std::cout << "qs_match_split=" << split_filter << '\n'
+                      << "qs_match_protocol=player_a_full_qs_vs_player_b_bounded_cap4\n";
+            return run_match(config, summary, "paired_qs_match_suite", positions.size(),
+                             games_per_minute);
+        } catch (const std::exception& error) {
+            std::cerr << "Paired QS match suite failed: " << error.what() << '\n';
             return 1;
         }
     }
