@@ -204,6 +204,11 @@ Score negamax(Position& position, SearchContext& context, int depth,
 } // namespace
 
 SearchResult search(Position& position, const Evaluator& evaluator, const SearchLimits& limits) {
+    if (limits.quiescence_max_noncheck_plies < 0) {
+        throw std::invalid_argument(
+            "Quiescence non-check ply cap must be non-negative");
+    }
+
     SearchResult result{};
     const Position original = position;
     SearchContext context{evaluator, limits};

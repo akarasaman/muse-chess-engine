@@ -590,6 +590,20 @@ int main() {
     check(qs_timed_position == qs_timed_original,
           "quiescence deadline interruption restores the exact root position");
 
+    // The public QS cap must be non-negative; zero means Full QS.
+    auto invalid_qs_cap_position = muse::starting_position();
+    bool negative_qs_cap_rejected = false;
+    try {
+        (void)muse::search(
+            invalid_qs_cap_position, zero,
+            {.max_depth=1, .quiescence_search=true,
+             .quiescence_max_noncheck_plies=-1});
+    } catch (const std::invalid_argument&) {
+        negative_qs_cap_rejected = true;
+    }
+    check(negative_qs_cap_rejected,
+          "search rejects a negative quiescence non-check ply cap");
+
     std::cout << "Search tests passed\n";
     return EXIT_SUCCESS;
 }
