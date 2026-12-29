@@ -24,3 +24,16 @@ Build instructions will be added with the Phase 0 CMake scaffold.
 ## License
 
 MIT License. See [LICENSE](LICENSE).
+
+
+## Experimental search options
+
+Quiescence Search is opt-in and disabled by default. The diverse paired suite can be run with
+`--match-suite --quiescence-search`. The option keeps the configured per-move node cap shared
+between ordinary search and quiescence nodes. Match summaries and audit ply records report
+`quiescence_nodes` separately; nominal completed depth is not increased by the extension.
+
+The initial quiescence implementation searches captures (including en passant), all promotions,
+and every legal evasion when the side to move is in check. It does not add quiet checks, SEE,
+delta pruning, or a separate node budget. Its playing-strength effect must be established by
+controlled comparison before considering a default change.
