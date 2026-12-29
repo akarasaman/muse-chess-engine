@@ -3,6 +3,7 @@
 #include "muse/search.hpp"
 #include "muse/tactical_fixtures.hpp"
 #include "muse/long_exchange_fixtures.hpp"
+#include "muse/heldout_exchange_fixtures.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -389,7 +390,8 @@ void print_usage(const char* executable) {
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
               << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search]\n"
               << "  " << executable << " --tactical-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
-              << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
+              << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
+              << "  " << executable << " --heldout-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -647,6 +649,27 @@ int main(int argc, char** argv) {
             return 0;
         } catch (const std::exception& error) {
             std::cerr << "Long-exchange suite failed: " << error.what() << '\n';
+            return 1;
+        }
+    }
+
+
+    if (command == "--heldout-exchange-suite") {
+        int depth = 4;
+        std::uint64_t node_limit = 50'000;
+        std::uint64_t time_limit_ms = 0;
+        int bounded_noncheck_plies = 4;
+        std::string evaluator_name = "material";
+        std::string jsonl_path;
+        if (!parse_tactical_options(argc, argv, 2, depth, node_limit,
+                                    time_limit_ms, bounded_noncheck_plies, evaluator_name, jsonl_path)) return 2;
+        try {
+            run_tactical_suite(muse::heldout_exchange_fixtures, "heldout_exchange", depth,
+                               node_limit, time_limit_ms, bounded_noncheck_plies,
+                               evaluator_name, jsonl_path);
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Held-out exchange suite failed: " << error.what() << '\n';
             return 1;
         }
     }
