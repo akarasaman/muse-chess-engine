@@ -1,0 +1,46 @@
+#include "muse/f6_position_corpus.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+namespace {
+void check(bool ok, const char* message) {
+    if (!ok) { std::cerr << "FAIL: " << message << '\n'; std::exit(EXIT_FAILURE); }
+}
+}
+
+int main() {
+    const auto a = muse::generate_f6_position_corpus();
+    const auto b = muse::generate_f6_position_corpus();
+    std::string error;
+    check(muse::validate_f6_position_corpus(a, {}, &error), error.c_str());
+    check(a.entries.size() == 384, "F6 contains 384 roots");
+    check(a.primary_games.size() == 256 && a.heldout_games.size() == 256,
+          "F6 source games split 256/256");
+    for (std::size_t i = 0; i < a.entries.size(); ++i) {
+        check(a.entries[i].id == b.entries[i].id &&
+              a.entries[i].fen == b.entries[i].fen &&
+              a.entries[i].seed == b.entries[i].seed &&
+              a.entries[i].game_index == b.entries[i].game_index &&
+              a.entries[i].split == b.entries[i].split,
+              "F6 generation is deterministic");
+    }
+
+    auto collision = a;
+    collision.heldout_games[0] = collision.primary_games[0];
+    check(!muse::validate_f6_position_corpus(collision, {}, &error),
+          "injected source-game overlap is rejected");
+
+    auto provenance_collision = a;
+    auto it = provenance_collision.entries.begin();
+    while (it != provenance_collision.entries.end() && it->split != "heldout") ++it;
+    check(it != provenance_collision.entries.end(), "held-out entry exists");
+    it->seed = provenance_collision.primary_games[0].seed;
+    it->game_index = provenance_collision.primary_games[0].game_index;
+    check(!muse::validate_f6_position_corpus(provenance_collision, {}, &error),
+          "position provenance from other partition is rejected");
+
+    std::cout << "F6 game-disjoint corpus tests passed\n";
+    return EXIT_SUCCESS;
+}
