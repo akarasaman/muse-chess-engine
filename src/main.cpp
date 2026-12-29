@@ -1,6 +1,7 @@
 #include "muse/match.hpp"
 #include "muse/rules.hpp"
 #include "muse/search.hpp"
+#include "muse/tactical_fixtures.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -172,34 +173,11 @@ void print_environment() {
 
 bool parse_positive_u64(const char* text, std::uint64_t& value);
 
-struct TacticalFixture {
-    const char* id;
-    const char* category;
-    const char* fen;
-};
-
 void run_tactical_suite(int depth, std::uint64_t node_limit,
                         std::uint64_t time_limit_ms,
                         std::string_view evaluator_name,
                         const std::string& jsonl_path) {
-    static const std::vector<TacticalFixture> fixtures{
-        {"capture_recapture", "capture_recapture",
-         "r6k/q7/8/8/8/8/R7/7K w - - 0 1"},
-        {"hanging_major_piece", "hanging_piece",
-         "7k/q7/8/8/8/8/R7/7K w - - 0 1"},
-        {"en_passant", "en_passant",
-         "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"},
-        {"quiet_promotion", "quiet_promotion",
-         "7k/P7/8/8/8/8/8/7K b - - 0 1"},
-        {"capture_promotion", "capture_promotion",
-         "1r5k/P7/8/8/8/8/8/7K b - - 0 1"},
-        {"in_check_evasion", "in_check_quiet_evasion",
-         "8/8/8/8/3Q4/8/8/k1K5 b - - 0 1"},
-        {"mate_boundary", "mate_boundary",
-         "7k/8/5KQ1/8/8/8/8/8 w - - 0 1"},
-        {"quiet_control", "quiet_control",
-         "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"}
-    };
+    const auto& fixtures = muse::tactical_fixtures;
 
     muse::MaterialEvaluator material;
     muse::MaterialPawnEvaluator material_pawn;
@@ -208,16 +186,53 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
             ? static_cast<const muse::Evaluator&>(material_pawn)
             : static_cast<const muse::Evaluator&>(material);
 
+    std::size_t white_to_move = 0;
+    std::size_t black_to_move = 0;
+    std::size_t tactical_white_to_move = 0;
+    std::size_t tactical_black_to_move = 0;
+    std::size_t control_white_to_move = 0;
+    std::size_t control_black_to_move = 0;
+    for (const auto& fixture : fixtures) {
+        muse::Position position{};
+        if (!muse::parse_fen(std::string(fixture.fen), position) ||
+            !muse::is_position_legal(position)) {
+            throw std::runtime_error(std::string("Invalid tactical fixture: ") +
+                                     std::string(fixture.id));
+        }
+        if (position.side_to_move == muse::Color::white) {
+            ++white_to_move;
+            if (fixture.category == "quiet_control") ++control_white_to_move;
+            else ++tactical_white_to_move;
+        } else {
+            ++black_to_move;
+            if (fixture.category == "quiet_control") ++control_black_to_move;
+            else ++tactical_black_to_move;
+        }
+    }
+
     std::ofstream jsonl;
     if (!jsonl_path.empty()) {
         jsonl.open(jsonl_path, std::ios::out | std::ios::trunc);
         if (!jsonl) throw std::runtime_error("Unable to create tactical comparison JSONL");
-        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":1"
+        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":2"
               << ",\"evaluator\":\"" << evaluator_name << "\""
               << ",\"requested_depth\":" << depth
               << ",\"node_limit\":" << node_limit
               << ",\"time_limit_ms\":" << time_limit_ms
               << ",\"position_count\":" << fixtures.size()
+              << ",\"white_to_move_count\":" << white_to_move
+              << ",\"black_to_move_count\":" << black_to_move
+              << ",\"tactical_white_to_move_count\":" << tactical_white_to_move
+              << ",\"tactical_black_to_move_count\":" << tactical_black_to_move
+              << ",\"quiet_control_white_to_move_count\":" << control_white_to_move
+              << ",\"quiet_control_black_to_move_count\":" << control_black_to_move
+              << ",\"side_to_move_balance_note\":\"unbalanced_tactical_stratum_report_separately\""
+              << ",\"device\":\"CPU\""
+              << ",\"gpu_name\":\"not_used\""
+              << ",\"cuda_available\":false"
+              << ",\"runtime_environment\":\"" << runtime_environment() << "\""
+              << ",\"games_per_minute\":null"
+              << ",\"games_per_minute_note\":\"not_applicable_position_suite\""
               << ",\"quiescence_enabled_for_variant\":true}\n";
     }
 
@@ -226,9 +241,9 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     std::size_t terminal_positions = 0;
     for (const auto& fixture : fixtures) {
         muse::Position baseline_position{};
-        if (!muse::parse_fen(fixture.fen, baseline_position) ||
+        if (!muse::parse_fen(std::string(fixture.fen), baseline_position) ||
             !muse::is_position_legal(baseline_position)) {
-            throw std::runtime_error(std::string("Invalid tactical fixture: ") + fixture.id);
+            throw std::runtime_error(std::string("Invalid tactical fixture: ") + std::string(fixture.id));
         }
         const muse::Position original = baseline_position;
         muse::Position qs_position = baseline_position;
@@ -244,10 +259,10 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
         const auto baseline = muse::search(baseline_position, evaluator, baseline_limits);
         const auto quiescence = muse::search(qs_position, evaluator, qs_limits);
         if (!(baseline_position == original) || !(qs_position == original)) {
-            throw std::runtime_error(std::string("Search failed to restore fixture: ") + fixture.id);
+            throw std::runtime_error(std::string("Search failed to restore fixture: ") + std::string(fixture.id));
         }
         if (baseline.terminal != quiescence.terminal) {
-            throw std::runtime_error(std::string("Terminal classification differs by QS mode: ") + fixture.id);
+            throw std::runtime_error(std::string("Terminal classification differs by QS mode: ") + std::string(fixture.id));
         }
 
         const std::string baseline_move =
@@ -278,6 +293,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
             jsonl << "{\"event\":\"position_comparison\""
                   << ",\"position_id\":\"" << fixture.id << "\""
                   << ",\"category\":\"" << fixture.category << "\""
+                  << ",\"rationale\":\"" << fixture.rationale << "\""
                   << ",\"fen\":\"" << fixture.fen << "\""
                   << ",\"side_to_move\":\""
                   << (original.side_to_move == muse::Color::white ? "white" : "black") << "\""
@@ -315,8 +331,15 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     }
 
     std::cout << "benchmark=tactical_position_comparison\n"
-              << "suite_version=1\n"
+              << "suite_version=2\n"
               << "positions=" << fixtures.size() << '\n'
+              << "white_to_move_count=" << white_to_move << '\n'
+              << "black_to_move_count=" << black_to_move << '\n'
+              << "tactical_white_to_move_count=" << tactical_white_to_move << '\n'
+              << "tactical_black_to_move_count=" << tactical_black_to_move << '\n'
+              << "quiet_control_white_to_move_count=" << control_white_to_move << '\n'
+              << "quiet_control_black_to_move_count=" << control_black_to_move << '\n'
+              << "side_to_move_balance_note=unbalanced_tactical_stratum_report_separately\n"
               << "evaluator=" << evaluator_name << '\n'
               << "requested_depth=" << depth << '\n'
               << "node_limit=" << node_limit << '\n'
@@ -659,7 +682,7 @@ int main(int argc, char** argv) {
             const double games_per_minute = elapsed_minutes > 0.0
                 ? static_cast<double>(summary.games.size()) / elapsed_minutes : 0.0;
             append_audit_metadata(config, games_per_minute);
-            std::cout << "suite_version=1\n";
+            std::cout << "suite_version=2\n";
             return run_match(config, summary, "diverse_match_suite", positions.size(),
                              games_per_minute);
         } catch (const std::exception& error) {
