@@ -184,9 +184,9 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
                         const std::string& jsonl_path) {
     static const std::vector<TacticalFixture> fixtures{
         {"capture_recapture", "capture_recapture",
-         "q3k3/8/8/8/8/8/8/R3K3 w - - 0 1"},
-        {"hanging_major_piece", "hanging_piece",
          "r6k/q7/8/8/8/8/R7/7K w - - 0 1"},
+        {"hanging_major_piece", "hanging_piece",
+         "7k/q7/8/8/8/8/R7/7K w - - 0 1"},
         {"en_passant", "en_passant",
          "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"},
         {"quiet_promotion", "quiet_promotion",
