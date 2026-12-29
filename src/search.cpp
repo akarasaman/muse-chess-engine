@@ -53,6 +53,7 @@ struct SearchContext {
     std::chrono::steady_clock::time_point deadline;
     bool has_deadline{false};
     std::uint64_t nodes{0};
+    std::uint64_t quiescence_nodes{0};
     std::vector<Position> repetition_path;
     bool aborted{false};
     SearchStopReason reason{SearchStopReason::completed};
@@ -111,8 +112,56 @@ bool is_threefold_repetition(const Position& position,
     return false;
 }
 
+bool is_quiescence_move(const Position& position, const Move& move) noexcept {
+    return move.is_promotion || move.is_en_passant ||
+           piece_at(position, move.to) != Piece::none;
+}
+
+Score quiescence(Position& position, SearchContext& context,
+                 int ply, Score alpha, Score beta) {
+    context.visit_node();
+    if (context.aborted) return 0;
+    ++context.quiescence_nodes;
+    if (ply >= max_search_ply) {
+        context.aborted = true;
+        context.reason = SearchStopReason::maximum_ply;
+        return 0;
+    }
+
+    RepetitionPathGuard repetition_guard(context, position);
+    const bool checked = in_check(position, position.side_to_move);
+    // Generate every legal move first so mate/stalemate take precedence over
+    // repetition and stand-pat. In check, every legal evasion is searched.
+    const auto moves = generate_legal_moves(position);
+    if (moves.empty()) return checked ? -mate_score + ply : 0;
+    if (is_threefold_repetition(position, context)) return 0;
+
+    Score best = -search_infinity;
+    if (!checked) {
+        best = checked_evaluation(context.evaluator, position);
+        if (best >= beta) return best;
+        if (best > alpha) alpha = best;
+    }
+
+    for (const Move& move : moves) {
+        if (!checked && !is_quiescence_move(position, move)) continue;
+        MoveGuard guard(position, move);
+        if (!guard.active()) continue;
+        const Score child = quiescence(position, context, ply + 1, -beta, -alpha);
+        if (context.aborted) return 0;
+        const Score score = -child;
+        if (score > best) best = score;
+        if (score > alpha) alpha = score;
+        if (alpha >= beta) break;
+    }
+    return best;
+}
+
 Score negamax(Position& position, SearchContext& context, int depth,
               int ply, Score alpha, Score beta) {
+    if (depth <= 0 && context.limits.quiescence_search) {
+        return quiescence(position, context, ply, alpha, beta);
+    }
     context.visit_node();
     if (context.aborted) return 0;
     if (ply >= max_search_ply) {
@@ -192,6 +241,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     if (context.deadline_expired()) {
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
+    result.quiescence_nodes = context.quiescence_nodes;
         result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         assert(position == original);
@@ -202,6 +252,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
     if (context.deadline_expired()) {
         result.stop_reason = context.reason;
         result.nodes = context.nodes;
+    result.quiescence_nodes = context.quiescence_nodes;
         result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
             context.now() - context.started);
         assert(position == original);
@@ -269,6 +320,7 @@ SearchResult search(Position& position, const Evaluator& evaluator, const Search
         result.stop_reason = SearchStopReason::depth_limit;
     }
     result.nodes = context.nodes;
+    result.quiescence_nodes = context.quiescence_nodes;
     result.elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
         context.now() - context.started);
     assert(position == original);

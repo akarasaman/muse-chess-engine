@@ -133,7 +133,8 @@ void append_audit_metadata(const muse::MatchConfig& config,
                << ",\"gpu_name\":\"not_used\""
                << ",\"cuda_available\":false"
                << ",\"runtime_environment\":\"" << runtime_environment() << "\""
-               << ",\"search_mode\":\""
+               << ",\"quiescence_search\":" << (config.quiescence_search ? "true" : "false")
+               << ",\"search_mode\":\"" 
                << (config.history_aware_search ? "history_aware" : "baseline") << "\""
                << ",\"games_per_minute_including_diagnostics\":" << games_per_minute
                << "}\n";
@@ -172,7 +173,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
-              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search]\n";
+              << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -195,6 +196,11 @@ bool parse_match_options(int argc, char** argv, int first,
         const std::string_view option(argv[index]);
         if (option == "--history-aware-search" && allow_audit) {
             config.history_aware_search = true;
+            ++index;
+            continue;
+        }
+        if (option == "--quiescence-search" && allow_audit) {
+            config.quiescence_search = true;
             ++index;
             continue;
         }
@@ -255,6 +261,7 @@ void print_match_stats(const char* prefix, const muse::EvaluatorMatchStats& stat
               static_cast<double>(stats.searches)
         : 0.0;
     std::cout << prefix << "_nodes=" << stats.nodes << '\n'
+              << prefix << "_quiescence_nodes=" << stats.quiescence_nodes << '\n'
               << prefix << "_elapsed_ns=" << stats.elapsed.count() << '\n'
               << prefix << "_nps=" << nps << '\n'
               << prefix << "_searches=" << stats.searches << '\n'
@@ -273,6 +280,7 @@ int run_match(const muse::MatchConfig& config,
               << "nodes_per_move=" << config.node_limit_per_move << '\n'
               << "max_plies=" << config.max_plies << '\n'
               << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
+              << "quiescence_search=" << (config.quiescence_search ? "true" : "false") << '\n'
               << "candidate_audit_enabled=" << (!config.candidate_audit_jsonl_path.empty() ? "true" : "false") << '\n'
               << "evaluator_a=material\n"
               << "evaluator_b=material-pawn\n";
