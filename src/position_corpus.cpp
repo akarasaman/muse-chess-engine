@@ -61,9 +61,15 @@ std::string phase_of(const Position& position) {
     return "endgame";
 }
 
-std::string category_of(const Position& position, bool last_move_was_capture) {
+std::string category_of(Position& position) {
     if (in_check(position, position.side_to_move)) return "in_check";
-    return last_move_was_capture ? "capture_after" : "quiet";
+    const auto legal = generate_legal_moves(position);
+    std::size_t legal_captures = 0;
+    for (const Move& move : legal) {
+        if (piece_at(position, move.to) != Piece::none || move.is_en_passant)
+            ++legal_captures;
+    }
+    return legal_captures >= 2 ? "capture_rich" : "quiet";
 }
 
 } // namespace
@@ -77,7 +83,7 @@ std::vector<PositionCorpusEntry> generate_f4_position_corpus(
     std::array<std::array<std::vector<Candidate>, 3>, 3> buckets;
     const auto category_index = [](const std::string& category) -> std::size_t {
         if (category == "in_check") return 0;
-        if (category == "capture_after") return 1;
+        if (category == "capture_rich") return 1;
         return 2;
     };
     const auto phase_index = [](const std::string& phase) -> std::size_t {
@@ -94,21 +100,18 @@ std::vector<PositionCorpusEntry> generate_f4_position_corpus(
         std::mt19937_64 random(game_seed);
         Position position = starting_position();
         GameHistory history(position);
-        bool last_move_was_capture = false;
 
         for (std::size_t ply = 1; ply <= max_plies; ++ply) {
             if (adjudicate_game(position, history).terminal()) break;
             auto legal = generate_legal_moves(position);
             if (legal.empty()) break;
             const Move move = legal[static_cast<std::size_t>(random() % legal.size())];
-            const bool is_capture = piece_at(position, move.to) != Piece::none ||
-                                    move.is_en_passant;
             UndoState undo;
             if (!make_move(position, move, undo)) {
                 throw std::runtime_error("Legal playout generated a move that could not be applied");
             }
             history.record(position);
-            last_move_was_capture = is_capture;
+            if (adjudicate_game(position, history).terminal()) break;
 
             if (ply < 8) continue;
             const std::string identity = position_identity(position);
@@ -116,7 +119,7 @@ std::vector<PositionCorpusEntry> generate_f4_position_corpus(
 
             PositionCorpusEntry entry;
             entry.id = "f4_candidate_" + std::to_string(unique_counter++);
-            entry.category = category_of(position, last_move_was_capture);
+            entry.category = category_of(position);
             entry.phase = phase_of(position);
             entry.seed = game_seed;
             entry.game_index = game;
@@ -141,7 +144,7 @@ std::vector<PositionCorpusEntry> generate_f4_position_corpus(
     constexpr std::array<std::size_t, 3> primary_quota{16, 48, 64};
     constexpr std::array<std::size_t, 3> heldout_quota{8, 24, 32};
     constexpr std::array<const char*, 3> category_names{
-        "in_check", "capture_after", "quiet"};
+        "in_check", "capture_rich", "quiet"};
     std::vector<PositionCorpusEntry> result;
     result.reserve(192);
 
@@ -211,6 +214,7 @@ bool validate_f4_position_corpus(
     std::array<std::size_t, 3> heldout{};
     std::array<std::size_t, 3> phases{};
     std::array<std::size_t, 2> sides{};
+    std::array<std::array<std::size_t, 2>, 2> split_sides{};
     for (const auto& entry : entries) {
         if (!ids.insert(entry.id).second) return fail("duplicate entry ID");
         Position position{};
@@ -221,7 +225,7 @@ bool validate_f4_position_corpus(
         if (!positions.insert(position_identity(position)).second)
             return fail("duplicate position identity: " + entry.id);
         const std::size_t category = entry.category == "in_check" ? 0 :
-            entry.category == "capture_after" ? 1 :
+            entry.category == "capture_rich" ? 1 :
             entry.category == "quiet" ? 2 : 3;
         if (category >= 3) return fail("unknown category: " + entry.category);
         const std::size_t phase = entry.phase == "opening" ? 0 :
@@ -235,12 +239,24 @@ bool validate_f4_position_corpus(
             return fail("check-status metadata mismatch: " + entry.id);
         if ((entry.category == "in_check") != entry.in_check)
             return fail("category/check metadata mismatch: " + entry.id);
+        std::size_t captures = 0;
+        for (const Move& move : generate_legal_moves(position)) {
+            if (piece_at(position, move.to) != Piece::none || move.is_en_passant)
+                ++captures;
+        }
+        if (entry.category == "capture_rich" && captures < 2)
+            return fail("capture-rich category has fewer than two legal captures: " + entry.id);
+        if (entry.category == "quiet" && captures >= 2)
+            return fail("quiet category has two or more legal captures: " + entry.id);
         if (entry.side_to_move !=
             (position.side_to_move == Color::white ? "white" : "black"))
             return fail("side metadata mismatch: " + entry.id);
-        if (entry.split == "primary") ++primary[category];
-        else if (entry.split == "heldout") ++heldout[category];
-        else return fail("unknown split: " + entry.split);
+        const std::size_t split = entry.split == "primary" ? 0 :
+            entry.split == "heldout" ? 1 : 2;
+        if (split == 2) return fail("unknown split: " + entry.split);
+        if (split == 0) ++primary[category];
+        else ++heldout[category];
+        ++split_sides[split][side];
         ++phases[phase];
         ++sides[side];
     }
@@ -252,6 +268,11 @@ bool validate_f4_position_corpus(
         return fail("one or more game phases are absent");
     if (std::any_of(sides.begin(), sides.end(), [](std::size_t count) { return count == 0; }))
         return fail("one or more sides to move are absent");
+    for (const auto& split : split_sides) {
+        if (std::any_of(split.begin(), split.end(),
+                        [](std::size_t count) { return count == 0; }))
+            return fail("one or more splits omit a side to move");
+    }
     return true;
 }
 
