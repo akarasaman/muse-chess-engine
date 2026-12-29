@@ -16,6 +16,7 @@ add_library(muse_engine
     src/game.cpp
     src/match.cpp
     src/search.cpp
+    src/position_corpus.cpp
 )
 target_include_directories(muse_engine PUBLIC include)
 
@@ -94,3 +95,20 @@ add_test(NAME muse-heldout-exchange-cli-smoke
     COMMAND muse-engine --heldout-exchange-suite --depth 1 --nodes 1000
             --bounded-plies 4
             --jsonl ${CMAKE_CURRENT_BINARY_DIR}/heldout-exchange-suite-smoke.jsonl)
+
+add_executable(muse-position-corpus-tests tests/test_position_corpus.cpp)
+target_link_libraries(muse-position-corpus-tests PRIVATE muse_engine)
+add_test(NAME muse-position-corpus-tests COMMAND muse-position-corpus-tests)
+
+add_test(NAME muse-position-corpus-generator-cli-smoke
+    COMMAND muse-engine --generate-position-corpus
+            ${CMAKE_CURRENT_BINARY_DIR}/f4-position-corpus-smoke.tsv)
+
+add_test(NAME muse-position-corpus-suite-cli-smoke
+    COMMAND muse-engine --position-corpus-suite
+            ${CMAKE_CURRENT_BINARY_DIR}/f4-position-corpus-smoke.tsv
+            --split primary --depth 1 --nodes 1000 --bounded-plies 4
+            --jsonl ${CMAKE_CURRENT_BINARY_DIR}/f4-position-suite-smoke.jsonl)
+set_tests_properties(muse-position-corpus-suite-cli-smoke PROPERTIES
+    DEPENDS muse-position-corpus-generator-cli-smoke)
+

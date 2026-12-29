@@ -4,6 +4,7 @@
 #include "muse/tactical_fixtures.hpp"
 #include "muse/long_exchange_fixtures.hpp"
 #include "muse/heldout_exchange_fixtures.hpp"
+#include "muse/position_corpus.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -173,6 +174,100 @@ void print_environment() {
 
 
 
+
+struct OwnedPositionFixture {
+    std::string id, category, fen, rationale, exchange_line;
+    std::string split, phase, side_to_move, material;
+    std::uint64_t seed{0};
+    std::size_t game_index{0}, ply{0};
+    bool in_check{false};
+};
+
+std::vector<std::string> split_tabs(const std::string& line) {
+    std::vector<std::string> fields;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t end = line.find('\t', start);
+        fields.push_back(line.substr(start, end == std::string::npos
+            ? std::string::npos : end - start));
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return fields;
+}
+
+bool parse_u64_field(const std::string& text, std::uint64_t& value) {
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+    return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
+}
+
+std::vector<OwnedPositionFixture> load_f4_corpus(const std::string& path) {
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error("Unable to open F4 corpus: " + path);
+    std::string line;
+    const std::string expected =
+        "split\tid\tcategory\tphase\tseed\tgame_index\tply\tside_to_move\tin_check\tmaterial\tfen";
+    if (!std::getline(input, line) || line != expected)
+        throw std::runtime_error("F4 corpus header does not match schema v1");
+    std::vector<OwnedPositionFixture> fixtures;
+    std::vector<muse::PositionCorpusEntry> validation_entries;
+    while (std::getline(input, line)) {
+        if (line.empty()) continue;
+        const auto fields = split_tabs(line);
+        if (fields.size() != 11) throw std::runtime_error("Malformed F4 corpus row");
+        std::uint64_t seed = 0, game_index = 0, ply = 0;
+        if (!parse_u64_field(fields[4], seed) ||
+            !parse_u64_field(fields[5], game_index) ||
+            !parse_u64_field(fields[6], ply) ||
+            (fields[8] != "true" && fields[8] != "false"))
+            throw std::runtime_error("Malformed F4 corpus numeric/boolean metadata");
+        OwnedPositionFixture fixture;
+        fixture.split = fields[0];
+        fixture.id = fields[1];
+        fixture.category = fields[2];
+        fixture.phase = fields[3];
+        fixture.seed = seed;
+        fixture.game_index = static_cast<std::size_t>(game_index);
+        fixture.ply = static_cast<std::size_t>(ply);
+        fixture.side_to_move = fields[7];
+        fixture.in_check = fields[8] == "true";
+        fixture.material = fields[9];
+        fixture.fen = fields[10];
+        fixture.rationale = "seed=" + fields[4] + ",game=" + fields[5] +
+            ",ply=" + fields[6] + ",phase=" + fields[3];
+        validation_entries.push_back({
+            fixture.id, fixture.split, fixture.category, fixture.phase,
+            fixture.seed, fixture.game_index, fixture.ply, fixture.side_to_move,
+            fixture.in_check, fixture.material, fixture.fen});
+        fixtures.push_back(std::move(fixture));
+    }
+    std::string error;
+    if (!muse::validate_f4_position_corpus(validation_entries, &error))
+        throw std::runtime_error("F4 corpus validation failed: " + error);
+    return fixtures;
+}
+
+void write_f4_corpus(const std::string& path) {
+    const auto entries = muse::generate_f4_position_corpus();
+    std::ofstream output(path, std::ios::out | std::ios::trunc);
+    if (!output) throw std::runtime_error("Unable to create F4 corpus: " + path);
+    output << "split\tid\tcategory\tphase\tseed\tgame_index\tply\tside_to_move\tin_check\tmaterial\tfen\n";
+    for (const auto& entry : entries) {
+        output << entry.split << '\t' << entry.id << '\t' << entry.category
+               << '\t' << entry.phase << '\t' << entry.seed
+               << '\t' << entry.game_index << '\t' << entry.ply
+               << '\t' << entry.side_to_move << '\t'
+               << (entry.in_check ? "true" : "false") << '\t'
+               << entry.material << '\t' << entry.fen << '\n';
+    }
+    output.flush();
+    if (!output) throw std::runtime_error("Failed writing F4 corpus");
+    std::cout << "corpus_path=" << path << '\n'
+              << "positions=" << entries.size() << '\n'
+              << "primary_positions=128\nheldout_positions=64\n"
+              << "master_seed=20261228\ngames=64\nmax_plies=180\n";
+}
+
 bool parse_positive_u64(const char* text, std::uint64_t& value);
 
 template <typename FixtureArray>
@@ -288,8 +383,18 @@ void run_tactical_suite(const FixtureArray& fixtures, std::string_view suite_nam
                   << ",\"category\":\"" << fixture.category << "\""
                   << ",\"rationale\":\"" << fixture.rationale << "\""
                   << ",\"exchange_line\":\"" << fixture.exchange_line << "\""
-                  << ",\"fen\":\"" << fixture.fen << "\""
-                  << ",\"side_to_move\":\""
+                  << ",\"fen\":\"" << fixture.fen << "\"";
+            if constexpr (requires { fixture.seed; fixture.split; fixture.phase; }) {
+                jsonl << ",\"split\":\"" << fixture.split << "\""
+                      << ",\"phase\":\"" << fixture.phase << "\""
+                      << ",\"seed\":" << fixture.seed
+                      << ",\"game_index\":" << fixture.game_index
+                      << ",\"source_ply\":" << fixture.ply
+                      << ",\"source_side_to_move\":\"" << fixture.side_to_move << "\""
+                      << ",\"source_in_check\":" << (fixture.in_check ? "true" : "false")
+                      << ",\"material_summary\":\"" << fixture.material << "\"";
+            }
+            jsonl << ",\"side_to_move\":\""
                   << (original.side_to_move == muse::Color::white ? "white" : "black") << "\""
                   << ",\"evaluator\":\"" << evaluator_name << "\""
                   << ",\"qs_off\":";
@@ -391,7 +496,9 @@ void print_usage(const char* executable) {
               << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search] [--quiescence-search]\n"
               << "  " << executable << " --tactical-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
-              << "  " << executable << " --heldout-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
+              << "  " << executable << " --heldout-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
+              << "  " << executable << " --generate-position-corpus <output.tsv>\n"
+              << "  " << executable << " --position-corpus-suite <corpus.tsv> [--split all|primary|heldout] [--depth <depth>] [--nodes <nodes>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -612,6 +719,72 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+
+
+    if (command == "--generate-position-corpus") {
+        if (argc != 3) {
+            print_usage(argv[0]);
+            return 2;
+        }
+        try {
+            write_f4_corpus(argv[2]);
+            print_environment();
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "F4 corpus generation failed: " << error.what() << '\n';
+            return 1;
+        }
+    }
+
+    if (command == "--position-corpus-suite") {
+        if (argc < 3) {
+            print_usage(argv[0]);
+            return 2;
+        }
+        int depth = 4;
+        std::uint64_t node_limit = 50'000;
+        std::uint64_t time_limit_ms = 0;
+        int bounded_noncheck_plies = 4;
+        std::string evaluator_name = "material";
+        std::string jsonl_path;
+        std::string split_filter = "all";
+        int options_first = 3;
+        if (argc > 3 && std::string_view(argv[3]) == "--split") {
+            if (argc < 5) {
+                std::cerr << "--split requires all, primary, or heldout.\n";
+                return 2;
+            }
+            split_filter = argv[4];
+            if (split_filter != "all" && split_filter != "primary" &&
+                split_filter != "heldout") {
+                std::cerr << "Unknown F4 split: " << split_filter << '\n';
+                return 2;
+            }
+            options_first = 5;
+        }
+        if (!parse_tactical_options(argc, argv, options_first, depth, node_limit,
+                                    time_limit_ms, bounded_noncheck_plies,
+                                    evaluator_name, jsonl_path)) return 2;
+        try {
+            auto fixtures = load_f4_corpus(argv[2]);
+            if (split_filter != "all") {
+                std::vector<OwnedPositionFixture> selected;
+                for (auto& fixture : fixtures) {
+                    if (fixture.split == split_filter)
+                        selected.push_back(std::move(fixture));
+                }
+                fixtures = std::move(selected);
+            }
+            if (fixtures.empty()) throw std::runtime_error("Selected F4 split is empty");
+            run_tactical_suite(fixtures, "f4_real_position_" + split_filter, depth, node_limit,
+                               time_limit_ms, bounded_noncheck_plies,
+                               evaluator_name, jsonl_path);
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "F4 position suite failed: " << error.what() << '\n';
+            return 1;
+        }
+    }
 
     if (command == "--tactical-suite") {
         int depth = 4;
