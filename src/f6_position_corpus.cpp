@@ -142,7 +142,7 @@ F6PositionCorpus generate_f6_position_corpus(
     }
 
     constexpr std::array<std::array<std::size_t, 3>, 2> quotas{{
-        {{16, 48, 64}}, {{8, 24, 32}}
+        {{32, 96, 128}}, {{16, 48, 64}}
     }};
     constexpr std::array<const char*, 3> names{"in_check", "capture_rich", "quiet"};
     for (std::size_t split = 0; split < 2; ++split) {
@@ -202,6 +202,27 @@ bool validate_f6_position_corpus(const F6PositionCorpus& corpus,
     };
     if (corpus.primary_games.size() != 256 || corpus.heldout_games.size() != 256)
         return fail("F6 source-game inventory must be split 256/256");
+
+    std::vector<F6GameId> expected_inventory;
+    expected_inventory.reserve(512);
+    for (std::size_t game = 0; game < 512; ++game) {
+        expected_inventory.push_back({mix_f6(corpus.master_seed ^
+            (static_cast<std::uint64_t>(game) * 0xd6e8feb86659fd93ULL)), game});
+    }
+    std::sort(expected_inventory.begin(), expected_inventory.end(),
+        [&](const F6GameId& a, const F6GameId& b) {
+            const auto ka = mix_f6(corpus.master_seed ^ a.seed ^
+                (static_cast<std::uint64_t>(a.game_index) * 0x9e3779b97f4a7c15ULL));
+            const auto kb = mix_f6(corpus.master_seed ^ b.seed ^
+                (static_cast<std::uint64_t>(b.game_index) * 0x9e3779b97f4a7c15ULL));
+            return ka != kb ? ka < kb : a.game_index < b.game_index;
+        });
+    for (std::size_t i = 0; i < 256; ++i) {
+        if (!(corpus.primary_games[i] == expected_inventory[i]) ||
+            !(corpus.heldout_games[i] == expected_inventory[i + 256]))
+            return fail("F6 source-game inventory or deterministic split differs from preregistration");
+    }
+
     std::unordered_set<std::string> primary_ids, heldout_ids;
     const auto game_key = [](const F6GameId& id) {
         return std::to_string(id.seed) + ":" + std::to_string(id.game_index);
