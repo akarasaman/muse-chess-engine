@@ -10,6 +10,7 @@ struct TacticalFixture {
     std::string_view category;
     std::string_view fen;
     std::string_view rationale;
+    std::string_view exchange_line{};
 };
 
 // Frozen 32-position corpus: 24 tactical fixtures across eight motifs,

@@ -1,11 +1,13 @@
 #include "muse/search.hpp"
 #include "muse/rules.hpp"
 #include "muse/tactical_fixtures.hpp"
+#include "muse/long_exchange_fixtures.hpp"
 
 #include <cstdlib>
 #include <iostream>
 #include <string>
 #include <algorithm>
+#include <sstream>
 
 namespace {
 void check(bool condition, const char* message) {
@@ -276,6 +278,56 @@ int main() {
     check(muse::in_check(mate_boundary, muse::Color::black) &&
               muse::generate_legal_moves(mate_boundary).empty(),
           "mate-in-one candidate actually checkmates");
+
+
+    // Replay every documented long-exchange line. Every ply is a legal
+    // non-check capture, so the fixture proves the intended chain length.
+    for (const auto& fixture : muse::long_exchange_fixtures) {
+        muse::Position position{};
+        check(muse::parse_fen(std::string(fixture.fen), position),
+              "long-exchange fixture FEN parses");
+        check(muse::is_position_legal(position),
+              "long-exchange fixture position is legal");
+        std::istringstream line{std::string(fixture.exchange_line)};
+        std::string uci;
+        std::size_t captures = 0;
+        while (line >> uci) {
+            check(uci.size() == 4,
+                  "long-exchange move uses coordinate notation");
+            const auto square = [](char file, char rank) -> muse::Square {
+                return static_cast<muse::Square>((rank - '1') * 8 + (file - 'a'));
+            };
+            const muse::Square from = square(uci[0], uci[1]);
+            const muse::Square to = square(uci[2], uci[3]);
+            check(from < 64 && to < 64, "long-exchange move squares are in range");
+            check(!muse::in_check(position, position.side_to_move),
+                  "long-exchange ply starts outside check");
+            check(muse::piece_at(position, to) != muse::Piece::none,
+                  "documented long-exchange move is a capture");
+            const auto legal = muse::generate_legal_moves(position);
+            const auto found = std::find_if(legal.begin(), legal.end(),
+                [&](const muse::Move& move) {
+                    return move.from == from && move.to == to &&
+                           !move.is_promotion && !move.is_en_passant;
+                });
+            check(found != legal.end(), "documented exchange capture is legal");
+            muse::UndoState undo;
+            check(muse::make_move(position, *found, undo),
+                  "documented exchange capture applies");
+            check(muse::is_position_legal(position),
+                  "position remains legal after exchange capture");
+            ++captures;
+        }
+        if (fixture.category.starts_with("long_exchange_")) {
+            const auto expected = static_cast<std::size_t>(
+                fixture.category.back() - '0');
+            check(captures == expected && expected >= 3 && expected <= 6,
+                  "long-exchange fixture matches its stratified capture length");
+        } else {
+            check(captures == 2,
+                  "short-exchange control has two capture plies");
+        }
+    }
 
     for (const auto& fixture : fixtures) {
         const char* fen = fixture.fen.data();
