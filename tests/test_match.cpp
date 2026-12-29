@@ -9,6 +9,7 @@
 #include <iterator>
 #include <sstream>
 #include <set>
+#include <string>
 #include <stdexcept>
 
 namespace {
@@ -83,6 +84,20 @@ int main() {
         parsed_positions.push_back(position);
     }
     check(categories.size() == 4, "suite covers four position categories");
+
+    // F5 Primary has 256 pairs. Exercise the shared config ceiling with a
+    // low-cost legacy match; the explicit-position overload uses the same
+    // validation and additionally checks the supplied position count.
+    const MatchSummary maximum_pair_smoke = run_paired_match({
+        .pairs = 256,
+        .node_limit_per_move = 1,
+        .max_plies = 2
+    });
+    check(maximum_pair_smoke.games.size() == 512,
+          "256-pair match is accepted and produces 512 color-swapped games");
+    check(maximum_pair_smoke.truncated + maximum_pair_smoke.draws +
+              maximum_pair_smoke.a_wins + maximum_pair_smoke.b_wins == 512,
+          "256-pair boundary smoke accounts for every game");
 
     const MatchSummary suite_smoke = run_paired_match({
         .pairs = suite.size(),
