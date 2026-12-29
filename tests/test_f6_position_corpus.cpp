@@ -41,6 +41,10 @@ int main() {
     check(!muse::validate_f6_position_corpus(provenance_collision, {}, &error),
           "position provenance from other partition is rejected");
 
+    auto synthetic_f5 = a.entries.front();
+    check(!muse::validate_f6_position_corpus(a, {synthetic_f5}, &error),
+          "an exact position identity shared with F5 is rejected");
+
     std::cout << "F6 game-disjoint corpus tests passed\n";
     return EXIT_SUCCESS;
 }
