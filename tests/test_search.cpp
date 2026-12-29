@@ -501,6 +501,15 @@ int main() {
     check(bounded_check_position == bounded_check_original,
           "bounded checked-node search restores the exact root position");
 
+    // The counter records each non-check QS node where the configured cap is reached.
+    auto cap_hit_position = recapture;
+    const auto cap_hit_result = muse::search(
+        cap_hit_position, material,
+        {.max_depth=1, .quiescence_search=true,
+         .quiescence_max_noncheck_plies=1, .forced_root_move=*rook_takes_queen});
+    check(cap_hit_result.quiescence_cap_hits > 0,
+          "bounded QS reports when its non-check ply cap is reached");
+
     // A zero cap is the explicit full-QS setting and must be result-identical.
     auto zero_cap_position = recapture;
     const auto zero_cap = muse::search(

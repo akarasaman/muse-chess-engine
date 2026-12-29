@@ -67,6 +67,7 @@ struct SearchResult {
     int completed_depth{0};
     std::uint64_t nodes{0};
     std::uint64_t quiescence_nodes{0};
+    std::uint64_t quiescence_cap_hits{0};
     std::chrono::nanoseconds elapsed{0};
     SearchStopReason stop_reason{SearchStopReason::completed};
     bool terminal{false};

@@ -186,50 +186,18 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
             ? static_cast<const muse::Evaluator&>(material_pawn)
             : static_cast<const muse::Evaluator&>(material);
 
-    std::size_t white_to_move = 0;
-    std::size_t black_to_move = 0;
-    std::size_t tactical_white_to_move = 0;
-    std::size_t tactical_black_to_move = 0;
-    std::size_t control_white_to_move = 0;
-    std::size_t control_black_to_move = 0;
-    for (const auto& fixture : fixtures) {
-        muse::Position position{};
-        if (!muse::parse_fen(std::string(fixture.fen), position) ||
-            !muse::is_position_legal(position)) {
-            throw std::runtime_error(std::string("Invalid tactical fixture: ") +
-                                     std::string(fixture.id));
-        }
-        if (position.side_to_move == muse::Color::white) {
-            ++white_to_move;
-            if (fixture.category == "quiet_control") ++control_white_to_move;
-            else ++tactical_white_to_move;
-        } else {
-            ++black_to_move;
-            if (fixture.category == "quiet_control") ++control_black_to_move;
-            else ++tactical_black_to_move;
-        }
-    }
-
     std::ofstream jsonl;
     if (!jsonl_path.empty()) {
         jsonl.open(jsonl_path, std::ios::out | std::ios::trunc);
         if (!jsonl) throw std::runtime_error("Unable to create tactical comparison JSONL");
-        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":3"
+        jsonl << "{\"event\":\"run_metadata\",\"suite_version\":4"
               << ",\"evaluator\":\"" << evaluator_name << "\""
               << ",\"requested_depth\":" << depth
               << ",\"node_limit\":" << node_limit
               << ",\"time_limit_ms\":" << time_limit_ms
               << ",\"bounded_noncheck_plies\":" << bounded_noncheck_plies
               << ",\"position_count\":" << fixtures.size()
-              << ",\"white_to_move_count\":" << white_to_move
-              << ",\"black_to_move_count\":" << black_to_move
-              << ",\"tactical_white_to_move_count\":" << tactical_white_to_move
-              << ",\"tactical_black_to_move_count\":" << tactical_black_to_move
-              << ",\"quiet_control_white_to_move_count\":" << control_white_to_move
-              << ",\"quiet_control_black_to_move_count\":" << control_black_to_move
-              << ",\"side_to_move_balance_note\":\"unbalanced_tactical_stratum_report_separately\""
-              << ",\"device\":\"CPU\""
-              << ",\"gpu_name\":\"not_used\""
+              << ",\"device\":\"CPU\",\"gpu_name\":\"not_used\""
               << ",\"cuda_available\":false"
               << ",\"runtime_environment\":\"" << runtime_environment() << "\""
               << ",\"games_per_minute\":null"
@@ -245,6 +213,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     std::uint64_t total_bounded_nodes = 0;
     std::uint64_t total_full_qs_nodes = 0;
     std::uint64_t total_bounded_qs_nodes = 0;
+    std::uint64_t total_bounded_cap_hits = 0;
 
     const auto write_metrics = [](std::ostream& out, const muse::SearchResult& result) {
         const double seconds = static_cast<double>(result.elapsed.count()) / 1'000'000'000.0;
@@ -255,6 +224,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
             << ",\"stop_reason\":\"" << muse::to_string(result.stop_reason) << "\""
             << ",\"nodes\":" << result.nodes
             << ",\"quiescence_nodes\":" << result.quiescence_nodes
+            << ",\"quiescence_cap_hits\":" << result.quiescence_cap_hits
             << ",\"elapsed_ns\":" << result.elapsed.count()
             << ",\"nps\":" << nps
             << ",\"terminal\":" << (result.terminal ? "true" : "false") << "}";
@@ -306,6 +276,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
         total_bounded_nodes += bounded.nodes;
         total_full_qs_nodes += full.quiescence_nodes;
         total_bounded_qs_nodes += bounded.quiescence_nodes;
+        total_bounded_cap_hits += bounded.quiescence_cap_hits;
 
         if (jsonl) {
             jsonl << "{\"event\":\"position_comparison\""
@@ -335,13 +306,6 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
     std::cout << "benchmark=bounded_tactical_position_comparison\n"
               << "suite_version=3\n"
               << "positions=" << fixtures.size() << '\n'
-              << "white_to_move_count=" << white_to_move << '\n'
-              << "black_to_move_count=" << black_to_move << '\n'
-              << "tactical_white_to_move_count=" << tactical_white_to_move << '\n'
-              << "tactical_black_to_move_count=" << tactical_black_to_move << '\n'
-              << "quiet_control_white_to_move_count=" << control_white_to_move << '\n'
-              << "quiet_control_black_to_move_count=" << control_black_to_move << '\n'
-              << "side_to_move_balance_note=unbalanced_tactical_stratum_report_separately\n"
               << "evaluator=" << evaluator_name << '\n'
               << "requested_depth=" << depth << '\n'
               << "node_limit=" << node_limit << '\n'
@@ -355,6 +319,7 @@ void run_tactical_suite(int depth, std::uint64_t node_limit,
               << "bounded_qs_nodes_total=" << total_bounded_nodes << '\n'
               << "full_qs_nodes_in_qs=" << total_full_qs_nodes << '\n'
               << "bounded_qs_nodes_in_qs=" << total_bounded_qs_nodes << '\n'
+              << "bounded_qs_cap_hits_total=" << total_bounded_cap_hits << '\n'
               << "jsonl_path=" << (jsonl_path.empty() ? "disabled" : jsonl_path) << '\n';
     print_environment();
 }
