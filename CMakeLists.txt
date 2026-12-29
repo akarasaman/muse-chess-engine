@@ -84,3 +84,8 @@ add_test(NAME muse-tactical-tests COMMAND muse-tactical-tests)
 add_test(NAME muse-tactical-cli-smoke
     COMMAND muse-engine --tactical-suite --depth 1 --nodes 1000 --bounded-plies 1
             --jsonl ${CMAKE_CURRENT_BINARY_DIR}/tactical-suite-smoke.jsonl)
+
+add_test(NAME muse-long-exchange-cli-smoke
+    COMMAND muse-engine --long-exchange-suite --depth 1 --nodes 1000
+            --bounded-plies 2
+            --jsonl ${CMAKE_CURRENT_BINARY_DIR}/long-exchange-suite-smoke.jsonl)
