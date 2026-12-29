@@ -5,6 +5,7 @@
 #include "muse/long_exchange_fixtures.hpp"
 #include "muse/heldout_exchange_fixtures.hpp"
 #include "muse/position_corpus.hpp"
+#include "muse/f5_position_corpus.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -276,6 +277,40 @@ void write_f4_corpus(const std::string& path) {
               << "master_seed=20261228\ngames=64\nmax_plies=180\n";
 }
 
+
+std::vector<OwnedPositionFixture> load_f5_corpus(const std::string& path) {
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error("Unable to open F5 corpus: " + path);
+    std::string line;
+    const std::string header = "split\tid\tcategory\tphase\tseed\tgame_index\tply\tside_to_move\tin_check\tmaterial\tfen";
+    if (!std::getline(input,line) || line!=header) throw std::runtime_error("F5 corpus header mismatch");
+    std::vector<OwnedPositionFixture> fixtures; std::vector<muse::PositionCorpusEntry> entries;
+    while(std::getline(input,line)) { if(line.empty())continue; const auto f=split_tabs(line);
+        if(f.size()!=11)throw std::runtime_error("Malformed F5 corpus row");
+        std::uint64_t seed=0,game=0,ply=0;
+        if(!parse_u64_field(f[4],seed)||!parse_u64_field(f[5],game)||!parse_u64_field(f[6],ply)||
+           (f[8]!="true"&&f[8]!="false"))throw std::runtime_error("Malformed F5 metadata");
+        OwnedPositionFixture x; x.split=f[0];x.id=f[1];x.category=f[2];x.phase=f[3];
+        x.seed=seed;x.game_index=static_cast<std::size_t>(game);x.ply=static_cast<std::size_t>(ply);
+        x.side_to_move=f[7];x.in_check=f[8]=="true";x.material=f[9];x.fen=f[10];
+        x.rationale="seed="+f[4]+",game="+f[5]+",ply="+f[6]+",phase="+f[3];
+        entries.push_back({x.id,x.split,x.category,x.phase,x.seed,x.game_index,x.ply,x.side_to_move,x.in_check,x.material,x.fen});
+        fixtures.push_back(std::move(x));
+    }
+    std::string error; const auto f4=muse::generate_f4_position_corpus();
+    if(!muse::validate_f5_position_corpus(entries,f4,&error))throw std::runtime_error("F5 corpus validation failed: "+error);
+    return fixtures;
+}
+void write_f5_corpus(const std::string& path) {
+    const auto entries=muse::generate_f5_position_corpus();
+    std::ofstream out(path,std::ios::out|std::ios::trunc);
+    if(!out)throw std::runtime_error("Unable to create F5 corpus: "+path);
+    out<<"split\tid\tcategory\tphase\tseed\tgame_index\tply\tside_to_move\tin_check\tmaterial\tfen\n";
+    for(const auto&e:entries)out<<e.split<<'\t'<<e.id<<'\t'<<e.category<<'\t'<<e.phase<<'\t'<<e.seed<<'\t'<<e.game_index<<'\t'<<e.ply<<'\t'<<e.side_to_move<<'\t'<<(e.in_check?"true":"false")<<'\t'<<e.material<<'\t'<<e.fen<<'\n';
+    out.flush();if(!out)throw std::runtime_error("Failed writing F5 corpus");
+    std::cout<<"corpus_path="<<path<<"\npositions=384\nprimary_positions=256\nheldout_positions=128\nmaster_seed=20261229\ngames=256\nmax_plies=180\nside_to_move_balance=exact_within_each_split_and_category\n";
+}
+
 bool parse_positive_u64(const char* text, std::uint64_t& value);
 
 template <typename FixtureArray>
@@ -506,8 +541,10 @@ void print_usage(const char* executable) {
               << "  " << executable << " --long-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --heldout-exchange-suite [--depth <depth>] [--nodes <nodes>] [--time-ms <ms>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --generate-position-corpus <output.tsv>\n"
+              << "  " << executable << " --generate-f5-position-corpus <output.tsv>\n"
               << "  " << executable << " --position-corpus-suite <corpus.tsv> [--split all|primary|heldout] [--depth <depth>] [--nodes <nodes>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
-              << "  " << executable << " --qs-match-suite <corpus.tsv> [--split primary|heldout] --evaluator material|material-pawn --nodes-per-move <nodes> --max-plies <plies> --audit-jsonl <path>\n";
+              << "  " << executable << " --qs-match-suite <corpus.tsv> [--split primary|heldout] --evaluator material|material-pawn --nodes-per-move <nodes> --max-plies <plies> --audit-jsonl <path>\n"
+              << "  " << executable << " --qs-match-f5-suite <corpus.tsv> [--split primary|heldout] --evaluator material|material-pawn --nodes-per-move <nodes> --max-plies <plies> --audit-jsonl <path>\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
@@ -800,6 +837,31 @@ int main(int argc, char** argv) {
             std::cerr << "F4 corpus generation failed: " << error.what() << '\n';
             return 1;
         }
+    }
+
+
+    if (command == "--generate-f5-position-corpus") {
+        if(argc!=3){print_usage(argv[0]);return 2;}
+        try{write_f5_corpus(argv[2]);print_environment();return 0;}
+        catch(const std::exception& e){std::cerr<<"F5 corpus generation failed: "<<e.what()<<'\n';return 1;}
+    }
+    if (command == "--qs-match-f5-suite") {
+        if(argc<3){print_usage(argv[0]);return 2;}
+        std::string split="primary";muse::MatchConfig config;config.paired_qs_comparison=true;
+        if(!parse_qs_match_options(argc,argv,3,config,split))return 2;
+        try{
+            const auto fixtures=load_f5_corpus(argv[2]);std::vector<muse::MatchPosition> positions;
+            for(const auto& f:fixtures)if(f.split==split)positions.push_back({f.id,f.category,f.fen});
+            if(positions.empty())throw std::runtime_error("Selected F5 split is empty");
+            config.pairs=positions.size();const auto start=std::chrono::steady_clock::now();
+            const auto summary=muse::run_paired_match(config,positions);
+            const double minutes=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()/60.0;
+            const double gpm=minutes>0.0?static_cast<double>(summary.games.size())/minutes:0.0;
+            append_audit_metadata(config,gpm);
+            std::cout<<"qs_match_corpus=F5_independent\n"<<"qs_match_split="<<split<<'\n'
+                     <<"qs_match_protocol=player_a_full_qs_vs_player_b_bounded_cap4\n";
+            return run_match(config,summary,"paired_qs_match_f5_suite",positions.size(),gpm);
+        }catch(const std::exception&e){std::cerr<<"F5 paired QS match failed: "<<e.what()<<'\n';return 1;}
     }
 
     if (command == "--position-corpus-suite") {
