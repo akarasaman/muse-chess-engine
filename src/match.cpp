@@ -349,7 +349,7 @@ MatchGameResult play_game(std::size_t pair_number,
                    << ",\"source_seed\":" << metadata.seed
                    << ",\"source_game_index\":" << metadata.game_index
                    << ",\"source_ply\":" << metadata.source_ply
-                   << ",\"ply\": << result.plies
+                   << ",\"ply\":" << result.plies
                    << ",\"fen_before\":\"" << json_escape(before_fen) << "\""
                    << ",\"side_to_move\":\"" << (a_to_move ? (a_color == Color::white ? "white" : "black")
                                                                     : (a_color == Color::white ? "black" : "white")) << "\""
