@@ -50,3 +50,35 @@ Each category is divided equally by side to move:
 Generate twice and compare ordered entries/serialized TSV byte-for-byte. Record the exact source-game inventory, split assignment, corpus rows, row counts, generator revision, and SHA-256 values in the eventual frozen manifest.
 
 The F5 frozen TSV must be supplied to run the real F6-vs-F5 overlap audit. The generator's validator accepts those frozen entries explicitly; the F5 artifact itself must remain unchanged.
+
+
+## Export and freeze artifacts
+
+Build the engine, then generate the two deterministic TSV files:
+
+```sh
+./build-release/muse-engine --generate-f6-corpus artifacts/f6
+```
+
+This writes `artifacts/f6.positions.tsv` (header + 384 rows) and
+`artifacts/f6.games.tsv` (header + 512 rows). The command validates the
+in-memory corpus before writing either file.
+
+Create a manifest and verify its SHA-256 values:
+
+```sh
+python3 experiments/phase2fj/freeze_f6_manifest.py \
+  --positions artifacts/f6.positions.tsv \
+  --games artifacts/f6.games.tsv \
+  --output artifacts/f6.manifest.json
+```
+
+For the actual frozen F5 overlap audit, supply the frozen F5 TSV using
+`--f5 path/to/f5.positions.tsv`. The script rejects any shared first-four-
+FEN-field identity and records `f5_overlap_count: 0` only after that audit.
+Without `--f5`, the manifest records the audit as `null` (not run), which
+must not be interpreted as a successful F5 independence check.
+
+The TSV and manifest are generated artifacts and should be retained with the
+verification logs. Do not add a generated F6 dataset to the source tree before
+the F5 overlap audit is complete.
