@@ -309,10 +309,10 @@ int main() {
     const std::string f6_audit_text(
         (std::istreambuf_iterator<char>(f6_audit_input)),
         std::istreambuf_iterator<char>());
-    check(f6_audit_text.find("\\"source_seed\\":20261230") != std::string::npos &&
-              f6_audit_text.find("\\"source_game_index\\":17") != std::string::npos &&
-              f6_audit_text.find("\\"source_ply\\":42") != std::string::npos &&
-              f6_audit_text.find("\\"split\\":\\"primary\\"") != std::string::npos,
+    check(f6_audit_text.find(R"("source_seed":20261230)") != std::string::npos &&
+              f6_audit_text.find(R"("source_game_index":17)") != std::string::npos &&
+              f6_audit_text.find(R"("source_ply":42)") != std::string::npos &&
+              f6_audit_text.find(R"("split":"primary")") != std::string::npos,
           "paired QS audit preserves F6 source-game provenance");
     std::filesystem::remove(qs_match_path);
 
