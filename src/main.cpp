@@ -609,7 +609,7 @@ void print_usage(const char* executable) {
               << "  " << executable << " --position-corpus-suite <corpus.tsv> [--split all|primary|heldout] [--depth <depth>] [--nodes <nodes>] [--bounded-plies <plies>] [--evaluator material|material-pawn] [--jsonl <path>]\n"
               << "  " << executable << " --qs-match-suite <corpus.tsv> [--split primary|heldout] --evaluator material|material-pawn --nodes-per-move <nodes> --max-plies <plies> --audit-jsonl <path>\n"
               << "  " << executable << " --qs-match-f5-suite <corpus.tsv> [--split primary|heldout] --evaluator material|material-pawn --nodes-per-move <nodes> --max-plies <plies> --audit-jsonl <path>\n"
-              << "  " << executable << " --qs-match-f6-suite <corpus.tsv> [--split primary|heldout] --evaluator material|material-pawn --nodes-per-move <nodes> --max-plies <plies> --audit-jsonl <path> (depth=16)\\n";
+              << "  " << executable << " --qs-match-f6-suite <corpus.tsv> [--split primary|heldout] --evaluator material|material-pawn --nodes-per-move <nodes> --max-plies <plies> --audit-jsonl <path> (depth=16)\n";
 }
 
 bool parse_depth(const char* text, int& depth, int maximum) {
