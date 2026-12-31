@@ -1,6 +1,10 @@
 #include "muse/f6_position_corpus.hpp"
+#include "muse/f6_position_corpus_io.hpp"
 
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 #include <string>
 
