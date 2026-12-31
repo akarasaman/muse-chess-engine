@@ -171,7 +171,7 @@ void print_environment() {
 void print_usage(const char* executable) {
     std::cout << "MUSE CHESS ENGINE\n"
               << "Usage:\n"
-              << "  " << executable << " --perft <depth>\n"
+              << "  " << executable << " --generate-f6-corpus <output-prefix>\\n"\n              << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>]\n"
               << "  " << executable << " --match-suite [--nodes-per-move <nodes>] [--max-plies <plies>] [--audit-jsonl <path>] [--candidate-audit-jsonl <path>] [--root-candidate-audit-jsonl <path>] [--history-aware-search]\n";
