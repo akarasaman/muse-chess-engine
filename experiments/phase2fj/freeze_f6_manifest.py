@@ -15,7 +15,12 @@ GAME_HEADER = ["split", "seed", "game_index"]
 def read_tsv(path: Path, header: list[str]) -> list[dict[str, str]]:
     with path.open("r", encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
-        if reader.fieldnames != header:
+        # F5 artifacts predate the F6 exporter and use the same named
+        # columns in a different order (split,id,...). DictReader maps by
+        # field name, so accept a permutation while rejecting missing,
+        # duplicate, or unexpected columns.
+        if (reader.fieldnames is None or len(reader.fieldnames) != len(header)
+                or set(reader.fieldnames) != set(header)):
             raise ValueError(f"{path}: unexpected TSV header")
         rows = list(reader)
     if any(None in row for row in rows):

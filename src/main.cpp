@@ -7,6 +7,7 @@
 #include "muse/position_corpus.hpp"
 #include "muse/f5_position_corpus.hpp"
 #include "muse/f6_position_corpus.hpp"
+#include "muse/f6_position_corpus_io.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -597,6 +598,7 @@ bool parse_tactical_options(int argc, char** argv, int first,
 void print_usage(const char* executable) {
     std::cout << "MUSE CHESS ENGINE\n"
               << "Usage:\n"
+              << "  " << executable << " --generate-f6-corpus <output-prefix>\n"
               << "  " << executable << " --perft <depth>\n"
               << "  " << executable << " --search <depth> [--evaluator material|material-pawn] [--no-quiescence-search|--full-quiescence-search]\n"
               << "  " << executable << " --match <pairs> [--nodes-per-move <nodes>] [--max-plies <plies>] [--no-quiescence-search|--full-quiescence-search]\n"
@@ -835,6 +837,33 @@ int main(int argc, char** argv) {
     }
 
     const std::string_view command(argv[1]);
+    if (command == "--generate-f6-corpus") {
+        if (argc != 3 || std::string_view(argv[2]).empty()) {
+            print_usage(argv[0]);
+            return 2;
+        }
+        try {
+            const auto corpus = muse::generate_f6_position_corpus();
+            std::string error;
+            if (!muse::validate_f6_position_corpus(corpus, {}, &error))
+                throw std::runtime_error("F6 validation failed: " + error);
+            const std::string prefix(argv[2]);
+            muse::write_f6_position_tsv(corpus, prefix + ".positions.tsv");
+            muse::write_f6_game_inventory_tsv(corpus, prefix + ".games.tsv");
+            std::cout << "corpus=F6\nmaster_seed=" << corpus.master_seed
+                      << "\npositions=" << corpus.entries.size()
+                      << "\nprimary_games=" << corpus.primary_games.size()
+                      << "\nheldout_games=" << corpus.heldout_games.size()
+                      << "\npositions_tsv=" << prefix << ".positions.tsv"
+                      << "\ngames_tsv=" << prefix << ".games.tsv\n";
+            print_environment();
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "F6 export failed: " << error.what() << '\n';
+            return 1;
+        }
+    }
+
     if (command == "--perft") {
         if (argc != 3) {
             print_usage(argv[0]);
