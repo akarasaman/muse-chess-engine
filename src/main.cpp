@@ -6,6 +6,7 @@
 #include "muse/heldout_exchange_fixtures.hpp"
 #include "muse/position_corpus.hpp"
 #include "muse/f5_position_corpus.hpp"
+#include "muse/f6_position_corpus.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -13,6 +14,8 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <stdexcept>
@@ -147,7 +150,7 @@ void append_audit_metadata(const muse::MatchConfig& config,
                << ",\"node_limit_per_move\":" << config.node_limit_per_move
                << ",\"max_plies\":" << config.max_plies
                << ",\"pairs\":" << config.pairs
-               << ",\"search_depth_limit\":" << (muse::max_search_ply - 1)
+               << ",\"search_depth_limit\":" << config.search_depth_limit
                << ",\"search_mode\":\""
                << (config.history_aware_search ? "history_aware" : "baseline") << "\""
                << ",\"games_per_minute\":" << games_per_minute
@@ -302,6 +305,64 @@ std::vector<OwnedPositionFixture> load_f5_corpus(const std::string& path) {
     if(!muse::validate_f5_position_corpus(entries,f4,&error))throw std::runtime_error("F5 corpus validation failed: "+error);
     return fixtures;
 }
+
+std::vector<OwnedPositionFixture> load_f6_corpus(const std::string& path) {
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error("Unable to open F6 corpus: " + path);
+    std::string line;
+    const std::string header =
+        "id\tsplit\tcategory\tphase\tseed\tgame_index\tply\tside_to_move\tin_check\tmaterial\tfen";
+    if (!std::getline(input, line) || line != header)
+        throw std::runtime_error("F6 corpus header mismatch");
+    std::vector<OwnedPositionFixture> fixtures;
+    std::set<std::string> ids;
+    std::map<std::pair<std::uint64_t, std::size_t>, std::string> source_splits;
+    std::map<std::pair<std::string, std::string>, std::size_t> quotas;
+    std::map<std::string, std::size_t> split_counts;
+    while (std::getline(input, line)) {
+        if (line.empty()) continue;
+        const auto fields = split_tabs(line);
+        if (fields.size() != 11) throw std::runtime_error("Malformed F6 corpus row");
+        std::uint64_t seed = 0, game = 0, ply = 0;
+        if (!parse_u64_field(fields[4], seed) || !parse_u64_field(fields[5], game) ||
+            !parse_u64_field(fields[6], ply) ||
+            (fields[8] != "true" && fields[8] != "false") ||
+            (fields[1] != "primary" && fields[1] != "heldout") ||
+            (fields[7] != "white" && fields[7] != "black"))
+            throw std::runtime_error("Malformed F6 numeric or categorical metadata");
+        if (!ids.insert(fields[0]).second)
+            throw std::runtime_error("Duplicate F6 position ID");
+        const auto source = std::make_pair(seed, static_cast<std::size_t>(game));
+        const auto [it, inserted] = source_splits.emplace(source, fields[1]);
+        if (!inserted && it->second != fields[1])
+            throw std::runtime_error("F6 source game appears in both partitions");
+        OwnedPositionFixture x;
+        x.id = fields[0]; x.split = fields[1]; x.category = fields[2]; x.phase = fields[3];
+        x.seed = seed; x.game_index = static_cast<std::size_t>(game);
+        x.ply = static_cast<std::size_t>(ply); x.side_to_move = fields[7];
+        x.in_check = fields[8] == "true"; x.material = fields[9]; x.fen = fields[10];
+        muse::Position parsed{};
+        if (!muse::parse_fen(x.fen, parsed) || !muse::is_position_legal(parsed))
+            throw std::runtime_error("Invalid F6 FEN: " + x.id);
+        ++split_counts[x.split];
+        ++quotas[{x.split + ":" + x.category, x.side_to_move}];
+        fixtures.push_back(std::move(x));
+    }
+    if (fixtures.size() != 384 || split_counts["primary"] != 256 ||
+        split_counts["heldout"] != 128)
+        throw std::runtime_error("F6 corpus must contain exactly 256 Primary and 128 Held-out roots");
+    const std::map<std::pair<std::string, std::string>, std::size_t> expected{
+        {{"primary:in_check","white"},16},{{"primary:in_check","black"},16},
+        {{"primary:capture_rich","white"},48},{{"primary:capture_rich","black"},48},
+        {{"primary:quiet","white"},64},{{"primary:quiet","black"},64},
+        {{"heldout:in_check","white"},8},{{"heldout:in_check","black"},8},
+        {{"heldout:capture_rich","white"},24},{{"heldout:capture_rich","black"},24},
+        {{"heldout:quiet","white"},32},{{"heldout:quiet","black"},32}
+    };
+    if (quotas != expected) throw std::runtime_error("F6 category-by-side quota matrix mismatch");
+    return fixtures;
+}
+
 void write_f5_corpus(const std::string& path) {
     const auto entries=muse::generate_f5_position_corpus();
     std::ofstream out(path,std::ios::out|std::ios::trunc);
@@ -718,6 +779,7 @@ int run_match(const muse::MatchConfig& config,
               << "games=" << summary.games.size() << '\n'
               << "nodes_per_move=" << config.node_limit_per_move << '\n'
               << "max_plies=" << config.max_plies << '\n'
+              << "search_depth_limit=" << config.search_depth_limit << '\n'
               << "history_aware_search=" << (config.history_aware_search ? "true" : "false") << '\n'
               << "quiescence_search=" << (config.quiescence_search || config.paired_qs_comparison ? "true" : "false") << '\n'
               << "quiescence_max_noncheck_plies=" << (config.paired_qs_comparison ? config.bounded_qs_cap : config.quiescence_max_noncheck_plies) << '\n'
@@ -886,6 +948,45 @@ int main(int argc, char** argv) {
         try{write_f5_corpus(argv[2]);print_environment();return 0;}
         catch(const std::exception& e){std::cerr<<"F5 corpus generation failed: "<<e.what()<<'\n';return 1;}
     }
+
+    if (command == "--qs-match-f6-suite") {
+        if (argc < 3) { print_usage(argv[0]); return 2; }
+        std::string split = "primary";
+        muse::MatchConfig config;
+        config.paired_qs_comparison = true;
+        config.search_depth_limit = 16;
+        if (!parse_qs_match_options(argc, argv, 3, config, split)) return 2;
+        try {
+            const auto fixtures = load_f6_corpus(argv[2]);
+            std::vector<muse::MatchPosition> positions;
+            for (const auto& f : fixtures) {
+                if (f.split == split)
+                    positions.push_back({f.id, f.category, f.fen, f.split,
+                                         f.seed, f.game_index, f.ply});
+            }
+            const std::size_t expected = split == "primary" ? 256 : 128;
+            if (positions.size() != expected)
+                throw std::runtime_error("F6 selected split has an unexpected root count");
+            config.pairs = positions.size();
+            const auto start = std::chrono::steady_clock::now();
+            const auto summary = muse::run_paired_match(config, positions);
+            const double minutes = std::chrono::duration<double>(
+                std::chrono::steady_clock::now() - start).count() / 60.0;
+            const double gpm = minutes > 0.0
+                ? static_cast<double>(summary.games.size()) / minutes : 0.0;
+            append_audit_metadata(config, gpm);
+            std::cout << "qs_match_corpus=F6_game_disjoint\n"
+                      << "qs_match_split=" << split << '\n'
+                      << "qs_match_protocol=player_a_full_qs_vs_player_b_bounded_cap4\n"
+                      << "qs_match_expected_games=" << expected * 2 << '\n';
+            return run_match(config, summary, "paired_qs_match_f6_suite",
+                             positions.size(), gpm);
+        } catch (const std::exception& error) {
+            std::cerr << "F6 paired QS match failed: " << error.what() << '\n';
+            return 1;
+        }
+    }
+
     if (command == "--qs-match-f5-suite") {
         if(argc<3){print_usage(argv[0]);return 2;}
         std::string split="primary";muse::MatchConfig config;config.paired_qs_comparison=true;
