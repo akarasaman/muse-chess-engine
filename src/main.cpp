@@ -331,16 +331,16 @@ int main(int argc, char** argv) {
             const std::string prefix(argv[2]);
             muse::write_f6_position_tsv(corpus, prefix + ".positions.tsv");
             muse::write_f6_game_inventory_tsv(corpus, prefix + ".games.tsv");
-            std::cout << "corpus=F6\\nmaster_seed=" << corpus.master_seed
-                      << "\\npositions=" << corpus.entries.size()
-                      << "\\nprimary_games=" << corpus.primary_games.size()
-                      << "\\nheldout_games=" << corpus.heldout_games.size()
-                      << "\\npositions_tsv=" << prefix << ".positions.tsv"
-                      << "\\ngames_tsv=" << prefix << ".games.tsv\\n";
+            std::cout << "corpus=F6\nmaster_seed=" << corpus.master_seed
+                      << "\npositions=" << corpus.entries.size()
+                      << "\nprimary_games=" << corpus.primary_games.size()
+                      << "\nheldout_games=" << corpus.heldout_games.size()
+                      << "\npositions_tsv=" << prefix << ".positions.tsv"
+                      << "\ngames_tsv=" << prefix << ".games.tsv\n";
             print_environment();
             return 0;
         } catch (const std::exception& error) {
-            std::cerr << "F6 export failed: " << error.what() << '\\n';
+            std::cerr << "F6 export failed: " << error.what() << '\n';
             return 1;
         }
     }
