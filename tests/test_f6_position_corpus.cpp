@@ -50,6 +50,28 @@ int main() {
     check(!muse::validate_f6_position_corpus(a, {synthetic_f5}, &error),
           "an exact position identity shared with F5 is rejected");
 
+    const auto temp = std::filesystem::temp_directory_path();
+    const auto positions_a = temp / "muse_f6_positions_a.tsv";
+    const auto positions_b = temp / "muse_f6_positions_b.tsv";
+    const auto games_a = temp / "muse_f6_games_a.tsv";
+    muse::write_f6_position_tsv(a, positions_a.string());
+    muse::write_f6_position_tsv(b, positions_b.string());
+    muse::write_f6_game_inventory_tsv(a, games_a.string());
+    const auto read_all = [](const std::filesystem::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    };
+    const auto serialized = read_all(positions_a);
+    const auto games_serialized = read_all(games_a);
+    check(serialized == read_all(positions_b), "F6 TSV export is byte deterministic");
+    check(std::count(serialized.begin(), serialized.end(), '\\n') == 385,
+          "F6 position TSV has header plus 384 rows");
+    check(std::count(games_serialized.begin(), games_serialized.end(), '\\n') == 513,
+          "F6 game TSV has header plus 512 rows");
+    std::filesystem::remove(positions_a);
+    std::filesystem::remove(positions_b);
+    std::filesystem::remove(games_a);
+
     std::cout << "F6 game-disjoint corpus tests passed\n";
     return EXIT_SUCCESS;
 }
