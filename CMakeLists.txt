@@ -16,6 +16,8 @@ add_library(muse_engine
     src/game.cpp
     src/match.cpp
     src/search.cpp
+    src/f6_position_corpus.cpp
+    src/f6_position_corpus_io.cpp
     src/position_corpus.cpp
     src/f5_position_corpus.cpp
 )
@@ -78,6 +80,10 @@ add_test(NAME muse-game-tests COMMAND muse-game-tests)
 add_executable(muse-match-tests tests/test_match.cpp)
 target_link_libraries(muse-match-tests PRIVATE muse_engine)
 add_test(NAME muse-match-tests COMMAND muse-match-tests)
+
+add_executable(muse-f6-corpus-tests tests/test_f6_position_corpus.cpp)
+target_link_libraries(muse-f6-corpus-tests PRIVATE muse_engine)
+add_test(NAME muse-f6-corpus-tests COMMAND muse-f6-corpus-tests)
 
 add_executable(muse-tactical-tests tests/test_tactical.cpp)
 target_link_libraries(muse-tactical-tests PRIVATE muse_engine)

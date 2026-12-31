@@ -32,12 +32,17 @@ struct MatchConfig {
     bool paired_qs_comparison{false};
     std::string comparison_evaluator{"material"};
     int bounded_qs_cap{4};
+    int search_depth_limit{max_search_ply - 1};
 };
 
 struct MatchPosition {
     std::string id;
     std::string category;
     std::string fen;
+    std::string split;
+    std::uint64_t seed{0};
+    std::size_t game_index{0};
+    std::size_t source_ply{0};
 };
 
 struct EvaluatorMatchStats {

@@ -267,7 +267,8 @@ int main() {
         .audit_jsonl_path = qs_match_path.string(),
         .paired_qs_comparison = true,
         .comparison_evaluator = "material",
-        .bounded_qs_cap = 4
+        .bounded_qs_cap = 4,
+        .search_depth_limit = 16
     };
     const MatchSummary qs_match = run_paired_match(qs_match_config, audit_suite);
     check(qs_match.games.size() == 2,
@@ -294,6 +295,34 @@ int main() {
               qs_match_text.find("\"b_cap_hits\"") != std::string::npos,
           "paired QS game-end records include per-player cap-hit totals");
     std::filesystem::remove(qs_match_path);
+
+    const std::vector<MatchPosition> f6_metadata_position{
+        {"f6_smoke", "quiet", suite.front().fen, "primary", 20261230, 17, 42}
+    };
+    qs_match_config.pairs = 1;
+    qs_match_config.audit_jsonl_path = qs_match_path.string();
+    const MatchSummary f6_metadata_smoke =
+        run_paired_match(qs_match_config, f6_metadata_position);
+    check(f6_metadata_smoke.games.size() == 2,
+          "F6 metadata position still produces both color-swapped games");
+    std::ifstream f6_audit_input(qs_match_path);
+    const std::string f6_audit_text(
+        (std::istreambuf_iterator<char>(f6_audit_input)),
+        std::istreambuf_iterator<char>());
+    check(f6_audit_text.find(R"("source_seed":20261230)") != std::string::npos &&
+              f6_audit_text.find(R"("source_game_index":17)") != std::string::npos &&
+              f6_audit_text.find(R"("source_ply":42)") != std::string::npos &&
+              f6_audit_text.find(R"("split":"primary")") != std::string::npos,
+          "paired QS audit preserves F6 source-game provenance");
+    std::filesystem::remove(qs_match_path);
+
+    bool invalid_depth_rejected = false;
+    try {
+        (void)run_paired_match(MatchConfig{.pairs = 1, .search_depth_limit = 128});
+    } catch (const std::invalid_argument&) {
+        invalid_depth_rejected = true;
+    }
+    check(invalid_depth_rejected, "search depth above engine maximum is rejected");
 
     bool rejected = false;
     try {
