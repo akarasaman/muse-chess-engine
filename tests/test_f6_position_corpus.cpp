@@ -64,9 +64,9 @@ int main() {
     const auto serialized = read_all(positions_a);
     const auto games_serialized = read_all(games_a);
     check(serialized == read_all(positions_b), "F6 TSV export is byte deterministic");
-    check(std::count(serialized.begin(), serialized.end(), '\\n') == 385,
+    check(std::count(serialized.begin(), serialized.end(), '\n') == 385,
           "F6 position TSV has header plus 384 rows");
-    check(std::count(games_serialized.begin(), games_serialized.end(), '\\n') == 513,
+    check(std::count(games_serialized.begin(), games_serialized.end(), '\n') == 513,
           "F6 game TSV has header plus 512 rows");
     std::filesystem::remove(positions_a);
     std::filesystem::remove(positions_b);
