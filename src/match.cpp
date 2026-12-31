@@ -345,7 +345,11 @@ MatchGameResult play_game(std::size_t pair_number,
                    << ",\"pair_id\":" << pair_number
                    << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
                    << ",\"category\":\"" << json_escape(metadata.category) << "\""
-                   << ",\"ply\":" << result.plies
+                   << ",\"split\":\"" << json_escape(metadata.split) << "\""
+                   << ",\"source_seed\":" << metadata.seed
+                   << ",\"source_game_index\":" << metadata.game_index
+                   << ",\"source_ply\":" << metadata.source_ply
+                   << ",\"ply\": << result.plies
                    << ",\"fen_before\":\"" << json_escape(before_fen) << "\""
                    << ",\"side_to_move\":\"" << (a_to_move ? (a_color == Color::white ? "white" : "black")
                                                                     : (a_color == Color::white ? "black" : "white")) << "\""
@@ -399,6 +403,10 @@ MatchGameResult play_game(std::size_t pair_number,
                << ",\"pair_id\":" << pair_number
                << ",\"position_id\":\"" << json_escape(metadata.id) << "\""
                << ",\"category\":\"" << json_escape(metadata.category) << "\""
+               << ",\"split\":\"" << json_escape(metadata.split) << "\""
+               << ",\"source_seed\":" << metadata.seed
+               << ",\"source_game_index\":" << metadata.game_index
+               << ",\"source_ply\":" << metadata.source_ply
                << ",\"a_color\":\"" << (a_color == Color::white ? "white" : "black") << "\""
                << ",\"fen\":\"" << json_escape(metadata.fen) << "\""
                << ",\"evaluator\":\"" << (config.paired_qs_comparison ? config.comparison_evaluator : "legacy_pair") << "\""
